@@ -34,6 +34,7 @@ interface Props {
   onInsertMermaid: () => void
   onInsertInfographic: () => void
   onOpenWechat: () => void
+  onOpenSlidesExport: () => void
   onOpenCitations: () => void
   onTranslate: (language: 'zh' | 'en') => void
   onReview: () => void
@@ -163,6 +164,7 @@ export function Ribbon({
   onInsertMermaid,
   onInsertInfographic,
   onOpenWechat,
+  onOpenSlidesExport,
   onOpenCitations,
   onTranslate,
   onReview,
@@ -518,6 +520,23 @@ export function Ribbon({
                 <span className="ai-feature-icon">微</span>
               </span>
               <span>{featureText.wechat}</span>
+            </button>
+            <button
+              type="button"
+              className="rb-big ai-entry"
+              data-tip={
+                chinese
+                  ? '引导式 AI 生成高可读性 PPT，并直接在 Slides 中打开'
+                  : 'Guided AI conversion to editable PPTX in Slides'
+              }
+              disabled={off}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={onOpenSlidesExport}
+            >
+              <span className="rb-big-icon">
+                <span className="ai-feature-icon">P</span>
+              </span>
+              <span>{chinese ? '转 PPT' : 'To PPT'}</span>
             </button>
           </div>
         </div>

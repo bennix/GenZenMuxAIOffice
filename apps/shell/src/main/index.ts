@@ -1,4 +1,7 @@
 import { registerAiNetworkIpc } from './ai-network-ipc'
+import { installAdaptiveAiNetwork } from '@genoffice/electron-utils'
+
+installAdaptiveAiNetwork()
 import { execSync, spawn } from 'node:child_process'
 import { ToolRegistry } from '@genoffice/mcp-server'
 import { registerApplicationTools } from '@genoffice/mcp-server/application-tools'
@@ -159,7 +162,9 @@ import {
   sendMarkdownExportRequest,
   setMarkdownDocxExportedHook,
   setMarkdownFileSavedHook,
+  setMarkdownPptxExportedHook,
 } from '../../../markdown/src/main/markdown-main'
+import { setDocsPptxExportedHook } from '../../../docs/src/main/docs-main'
 import type { RecentEntry, RecentPage, RenameResult, UiTheme } from '../shared/home-api'
 import { HOME_CHANNELS } from '../shared/home-api'
 import type { TabKind } from '../shared/tabs-api'
@@ -1534,6 +1539,13 @@ function createShellWindow(): void {
   })
   // markdown "convert & open in Docs" → route the fresh .docx to a docs tab
   setMarkdownDocxExportedHook((path) => {
+    openDocumentPath(path)
+  })
+  // markdown/docs "convert & open in Slides" → route the fresh .pptx to a slides tab
+  setMarkdownPptxExportedHook((path) => {
+    openDocumentPath(path)
+  })
+  setDocsPptxExportedHook((path) => {
     openDocumentPath(path)
   })
 

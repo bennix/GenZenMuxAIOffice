@@ -27,6 +27,7 @@ export const MARKDOWN_CHANNELS = {
   exportRequest: 'markdown:export-request',
   exportDocx: 'markdown:export-docx',
   exportPdf: 'markdown:export-pdf',
+  exportPptx: 'markdown:export-pptx',
   print: 'markdown:print',
   getLanguage: 'app:get-language',
   languageChanged: 'app:language-changed',
@@ -181,6 +182,18 @@ export interface MarkdownApi extends ConnectApi {
   onExportRequest(handler: (format: ExportFormat) => void): () => void
   exportDocx(request: ExportDocxRequest): Promise<ExportResult>
   exportPdf(request: ExportPdfRequest): Promise<ExportResult>
+  exportPptx(request: {
+    title: string
+    subtitle?: string
+    style: { id: string; bg: string; ink: string; accent: string; surface: string; font: string }
+    largeFont?: boolean
+    slides: Array<{
+      title: string
+      badge?: string
+      bullets: string[]
+      layout?: 'cover' | 'bullets' | 'cards' | 'summary'
+    }>
+  }): Promise<{ ok: boolean; path?: string; error?: string }>
   print(request: PrintMarkdownRequest): Promise<{ ok: boolean; error?: string }>
   getLanguage(): Promise<Lang>
   onLanguageChanged(handler: (lang: Lang) => void): () => void

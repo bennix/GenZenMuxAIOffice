@@ -113,4 +113,16 @@ describe('adaptive AI transport', () => {
     await expect(fetch(target, { method: 'POST', signal: AbortSignal.abort() })).rejects.toThrow()
     expect(routes).not.toHaveBeenCalled()
   })
+
+  it('treats 400 and 403 probe responses as reachable network routes', async () => {
+    const direct: AiRoute = {
+      id: 'direct',
+      fetch: vi.fn(async (_input, init) =>
+        init?.method === 'GET' ? new Response('', { status: 403 }) : new Response('ok', { status: 200 }),
+      ),
+    }
+    const fetch = createAdaptiveAiFetch({ routes: async () => [direct] })
+    const res = await fetch(target, { method: 'POST' })
+    expect(res.status).toBe(200)
+  })
 })

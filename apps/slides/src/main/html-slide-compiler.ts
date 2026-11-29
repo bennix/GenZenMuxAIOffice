@@ -141,8 +141,16 @@ export const renderHtmlPage = async (
           if (!shouldText || !text) continue;
           const color = parseColor(s.color);
           const weight = Number(s.fontWeight) || (s.fontWeight === 'bold' ? 700 : 400);
-          const align = s.textAlign === 'center' ? 'center' : (s.textAlign === 'right' || s.textAlign === 'end' ? 'right' : 'left');
-          const valign = s.display.includes('flex') && s.alignItems === 'center' ? 'middle' : 'top';
+          const parentEl = el.parentElement;
+          const parentStyle = parentEl ? getComputedStyle(parentEl) : null;
+          const parentFlexOrGrid = Boolean(parentStyle && (parentStyle.display.includes('flex') || parentStyle.display.includes('grid')));
+          const parentSingleChild = Boolean(parentEl && parentEl.children.length === 1);
+          const selfCenteredX = s.textAlign === 'center' || ((s.display.includes('flex') || s.display.includes('grid')) && (s.justifyContent === 'center' || s.placeItems === 'center'));
+          const parentCenteredX = parentFlexOrGrid && parentSingleChild && (parentStyle.justifyContent === 'center' || parentStyle.placeItems === 'center');
+          const align = (selfCenteredX || parentCenteredX) ? 'center' : (s.textAlign === 'right' || s.textAlign === 'end' ? 'right' : 'left');
+          const selfCenteredY = (s.display.includes('flex') || s.display.includes('grid')) && (s.alignItems === 'center' || s.placeItems === 'center');
+          const parentCenteredY = parentFlexOrGrid && (parentStyle.alignItems === 'center' || parentStyle.placeItems === 'center');
+          const valign = (selfCenteredY || parentCenteredY) ? 'middle' : 'top';
           const fontPx = parseFloat(s.fontSize) || 18;
           const padL = parseFloat(s.paddingLeft) || 0;
           const padR = parseFloat(s.paddingRight) || 0;
@@ -153,7 +161,18 @@ export const renderHtmlPage = async (
           glyphRange.selectNodeContents(el);
           const glyphBounds = glyphRange.getBoundingClientRect();
           h = Math.max(h, glyphBounds.bottom - y + (parseFloat(s.paddingBottom) || 0));
-          const textNode = { kind:'text', textRole: ['title', 'body', 'caption', 'footer'].includes(el.dataset.pptxRole) ? el.dataset.pptxRole : undefined, x, y, w, h, text:el.tagName === 'LI' && !text.startsWith('•') ? '• ' + text : text, color:color?.hex, fontFace:s.fontFamily.split(',')[0].replace(/["']/g, '').trim(), fontSize:fontPx, bold:weight >= 600, italic:s.fontStyle === 'italic', underline:s.textDecorationLine.includes('underline'), align, valign, lineHeight:parseFloat(s.lineHeight) || undefined, charSpacing:parseFloat(s.letterSpacing) || undefined, opacity:Number(s.opacity) || 1 };
+          const inferredRole = ['title', 'body', 'caption', 'footer'].includes(el.dataset.pptxRole)
+            ? el.dataset.pptxRole
+            : (el.tagName === 'H1' || el.tagName === 'H2')
+              ? 'title'
+              : (el.tagName === 'FOOTER' || Boolean(el.closest && el.closest('footer')))
+                ? 'footer'
+                : (el.tagName === 'FIGCAPTION' || el.tagName === 'SMALL')
+                  ? 'caption'
+                  : (el.tagName === 'P' || el.tagName === 'LI' || el.tagName === 'TD' || el.tagName === 'TH' || el.tagName === 'BLOCKQUOTE')
+                    ? 'body'
+                    : undefined;
+          const textNode = { kind:'text', textRole: inferredRole, x, y, w, h, text:el.tagName === 'LI' && !text.startsWith('•') ? '• ' + text : text, color:color?.hex, fontFace:s.fontFamily.split(',')[0].replace(/["']/g, '').trim(), fontSize:fontPx, bold:weight >= 600, italic:s.fontStyle === 'italic', underline:s.textDecorationLine.includes('underline'), align, valign, lineHeight:parseFloat(s.lineHeight) || undefined, charSpacing:parseFloat(s.letterSpacing) || undefined, opacity:Number(s.opacity) || 1 };
           if (wrap.widenPx > 0) textNode.widenPx = wrap.widenPx;
           if (wrap.unwrapLines > 0) textNode.unwrapLines = wrap.unwrapLines;
           nodes.push(textNode);

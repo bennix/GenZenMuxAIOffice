@@ -28,6 +28,7 @@ import {
   ScreenwritingStudio,
   LessAiToneStudio,
   ResearchStudio,
+  SlidesExportStudio,
   documentResearchMaterial,
   screenplayParagraphs,
   streamPromptText,
@@ -116,6 +117,7 @@ export default function App() {
   const [infographicOpen, setInfographicOpen] = useState(false)
   const [mermaidTab, setMermaidTab] = useState<'pretty' | 'editorial' | 'wechat'>('pretty')
   const [wechatOpen, setWechatOpen] = useState(false)
+  const [slidesExportOpen, setSlidesExportOpen] = useState(false)
   const [reviewOpen, setReviewOpen] = useState(false)
   const [essayReviewOpen, setEssayReviewOpen] = useState(false)
   const citationRecordsRef = useRef(new Map<string, CitationRecord>())
@@ -583,6 +585,7 @@ export default function App() {
         }}
         onInsertInfographic={() => setInfographicOpen(true)}
         onOpenWechat={() => setWechatOpen(true)}
+        onOpenSlidesExport={() => setSlidesExportOpen(true)}
         onOpenCitations={() => {
           setCitationInitialTab('search')
           setCitationsOpen(true)
@@ -785,6 +788,16 @@ export default function App() {
       )}
       {wechatOpen && editor && (
         <WechatExportDialog editorRoot={editor.view.dom} onClose={() => setWechatOpen(false)} />
+      )}
+      {slidesExportOpen && editor && (
+        <SlidesExportStudio
+          open={slidesExportOpen}
+          sourceTitle={deriveAutoFileName(editor)}
+          sourceText={editor.getText()}
+          aiApi={window.markdownApi}
+          onExportPptx={(plan) => window.markdownApi.exportPptx(plan)}
+          onClose={() => setSlidesExportOpen(false)}
+        />
       )}
       {reviewOpen && editor && (
         <AiReviewCommitteeModal editor={editor} onClose={() => setReviewOpen(false)} />

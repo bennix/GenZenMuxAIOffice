@@ -85,7 +85,7 @@ export function checkEditableSlide(page: EditableHtmlPage): SlideBuildIssue[] {
             ? 36
             : node.textRole === 'body'
               ? 28
-              : 18) *
+              : 22) *
         page.height) /
       720
     if ((node.fontSize || 18) < floor - 0.1)
@@ -310,7 +310,10 @@ export function fitTextInsideDecorations(
     let scale = 1
     if (unwrap > 0 && room + 1 < needed) {
       scale = Math.min(1, Math.max(0.85, minimumTextPx(text, pageHeight) / font, room / needed))
-      text.fontSize = Math.max(10, Math.round(font * scale * 10) / 10)
+      text.fontSize = Math.max(
+        minimumTextPx(text, pageHeight),
+        Math.round(font * scale * 10) / 10,
+      )
       if (text.lineHeight) text.lineHeight = Math.round(text.lineHeight * scale * 10) / 10
     }
     const absorbed = unwrap > 0 && room + 1 >= needed * scale
@@ -399,31 +402,65 @@ export function fitTextInsideDecorations(
     }
   }
 
-  // Browser extraction often gives a pill label a tight box at the top of its
-  // background. PowerPoint then faithfully top-aligns that box. Make the label's
-  // text box span the pill and use a real vertical anchor so Office and our
-  // renderer both center it, regardless of the extracted glyph box position.
+  // Browser extraction often gives a label inside a pill, circle, badge, or card
+  // a tight box offset from the container's true center. PowerPoint then faithfully
+  // top/left-aligns that box. Span the text box across its backing container and
+  // apply real horizontal/vertical anchors so Office and our renderer both center it.
   for (const shape of shapes) {
-    const isPill =
-      shape.h >= 24 &&
-      shape.h <= 90 &&
-      shape.w >= shape.h * 2 &&
-      (shape.radius ?? 0) >= shape.h * 0.25
-    const isIconCircle =
-      shape.h >= 40 &&
-      Math.abs(shape.w - shape.h) <= shape.h * 0.12 &&
-      (shape.radius ?? 0) >= shape.h * 0.4
-    if (!isPill && !isIconCircle) continue
+    if (isBackdrop(shape, pageWidth, pageHeight)) continue
     const members = texts.filter((text) => containerOf.get(text) === shape)
     if (members.length !== 1) continue
     const text = members[0]!
-    if (!text.text || text.text.includes('\n') || text.text.length > (isPill ? 60 : 8)) continue
-    if (isIconCircle && !/\p{Extended_Pictographic}/u.test(text.text)) continue
-    if (text.x < shape.x - 2 || text.x + text.w > shape.x + shape.w + 2) continue
-    if (text.y < shape.y - 8 || text.y > shape.y + shape.h * 0.7) continue
-    text.y = shape.y + 2
-    text.h = Math.max(1, shape.h - 4)
-    text.valign = 'middle'
+    if (!text.text) continue
+    const isSingleLine = !text.text.includes('\n')
+    const isPill =
+      isSingleLine &&
+      shape.h >= 24 &&
+      shape.h <= 96 &&
+      shape.w >= shape.h * 1.6 &&
+      (shape.radius ?? 0) >= shape.h * 0.2
+    const isCircle =
+      isSingleLine &&
+      shape.h >= 28 &&
+      Math.abs(shape.w - shape.h) <= Math.max(6, shape.h * 0.15) &&
+      (shape.radius ?? 0) >= shape.h * 0.35
+    const isCompactBadge =
+      isSingleLine &&
+      shape.h >= 24 &&
+      shape.h <= 110 &&
+      text.text.length <= 60
+    const shapeCenterX = shape.x + shape.w / 2
+    const shapeCenterY = shape.y + shape.h / 2
+    const textCenterX = text.x + text.w / 2
+    const textCenterY = text.y + text.h / 2
+    const roughlyCenteredX = Math.abs(textCenterX - shapeCenterX) <= Math.max(12, shape.w * 0.14)
+    const roughlyCenteredY = Math.abs(textCenterY - shapeCenterY) <= Math.max(12, shape.h * 0.2)
+    const insideX = text.x >= shape.x - 4 && text.x + text.w <= shape.x + shape.w + 4
+    const insideY = text.y >= shape.y - 8 && text.y <= shape.y + shape.h * 0.85
+    if (!insideX || !insideY) continue
+
+    const shouldCenterY =
+      isPill ||
+      (isCircle && text.text.length <= 8) ||
+      text.valign === 'middle' ||
+      (isCompactBadge && roughlyCenteredY)
+    if (shouldCenterY) {
+      text.y = shape.y + 2
+      text.h = Math.max(1, shape.h - 4)
+      text.valign = 'middle'
+    }
+
+    const shouldCenterX =
+      isPill ||
+      (isCircle && text.text.length <= 8) ||
+      text.align === 'center' ||
+      (isCompactBadge && roughlyCenteredX && text.w < shape.w * 0.92)
+    if (shouldCenterX) {
+      const padX = Math.min(8, Math.max(2, shape.w * 0.04))
+      text.x = shape.x + padX
+      text.w = Math.max(1, shape.w - padX * 2)
+      text.align = 'center'
+    }
   }
 
   return fitted
@@ -496,7 +533,7 @@ export async function buildEditableSlidePptx(
         breakLine: false,
         color: asHex(node.color, '1A1A1A'),
         fontFace: node.fontFace || 'Arial',
-        fontSize: clamp((node.fontSize || 18) * 0.75, 6, 72),
+        fontSize: clamp((node.fontSize || 20) * 0.75, 12, 72),
         bold: node.bold,
         italic: node.italic,
         underline: node.underline ? { style: 'sng' } : undefined,

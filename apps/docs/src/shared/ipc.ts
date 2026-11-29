@@ -251,6 +251,18 @@ export interface DesktopApi extends ConnectApi {
     defaultName: string,
     text: string,
   ): Promise<{ ok: boolean; path?: string; error?: string }>
+  exportPptx(plan: {
+    title: string
+    subtitle?: string
+    style: { id: string; bg: string; ink: string; accent: string; surface: string; font: string }
+    largeFont?: boolean
+    slides: Array<{
+      title: string
+      badge?: string
+      bullets: string[]
+      layout?: 'cover' | 'bullets' | 'cards' | 'summary'
+    }>
+  }): Promise<{ ok: boolean; path?: string; error?: string }>
   aiChat(request: AiChatRequest): Promise<AiChatResponse>
   /** start a streaming AI call; deltas arrive via onAiStream with the same requestId */
   aiStream(request: AiStreamRequest): Promise<void>

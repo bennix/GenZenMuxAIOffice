@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { openPptx } from '@genoffice/pptx-engine'
 import {
   buildEditableSlidePptx,
+  checkEditableSlide,
   fitTextInsideDecorations,
   orderEditableHtmlNodes,
   type EditableHtmlPage,
@@ -369,4 +370,29 @@ it('places the generated notes master before slide ids as required by Office sch
   const xml = opened.archive.readText('ppt/presentation.xml')!
   expect(xml.indexOf('<p:notesMasterIdLst>')).toBeGreaterThan(-1)
   expect(xml.indexOf('<p:notesMasterIdLst>')).toBeLessThan(xml.indexOf('<p:sldIdLst>'))
+})
+
+it('centers single-line text horizontally and vertically inside numbered circles and badges', () => {
+  const fitted = fitTextInsideDecorations(
+    [
+      { kind: 'shape', x: 100, y: 200, w: 56, h: 56, fill: '#2459B8', radius: 28 },
+      { kind: 'text', x: 112, y: 206, w: 30, h: 24, text: '01', fontSize: 22, align: 'left', valign: 'top' },
+    ],
+    1280,
+    720,
+  )
+  const label = fitted.find((n) => n.kind === 'text')!
+  expect(label.align).toBe('center')
+  expect(label.valign).toBe('middle')
+  expect(label.y).toBe(202)
+  expect(label.h).toBe(52)
+})
+
+it('rejects untagged tiny text below 22px floor', () => {
+  const issues = checkEditableSlide({
+    width: 1280,
+    height: 720,
+    nodes: [{ kind: 'text', x: 80, y: 80, w: 400, h: 40, text: 'Too small text', fontSize: 16 }],
+  })
+  expect(issues.some((i) => i.code === 'small-text')).toBe(true)
 })

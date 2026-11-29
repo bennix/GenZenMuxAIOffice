@@ -96,6 +96,7 @@
   },
   "dependencies": {
     "@genoffice/electron-utils": "*",
+    "@genoffice/pptx-engine": "*",
     "electron-updater": "^6.8.9",
     "pdf-lib": "^1.17.1",
     "@genoffice/pptx-render": "*",

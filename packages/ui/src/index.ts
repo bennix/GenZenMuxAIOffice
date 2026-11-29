@@ -58,3 +58,11 @@ export { ResearchStudio, type ResearchStudioMode } from './ResearchStudio'
 export { documentResearchMaterial } from './document-research-material'
 export { LessAiToneStudio } from './LessAiToneStudio'
 export { screenplayParagraphs } from './screenwriting'
+export {
+  SlidesExportStudio,
+  SLIDES_EXPORT_STYLES,
+  type GuidedDeckPlan,
+  type GuidedSlideItem,
+  type SlidesExportStylePreset,
+  type SlidesExportStudioProps,
+} from './SlidesExportStudio'

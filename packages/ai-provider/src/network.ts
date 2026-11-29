@@ -56,7 +56,7 @@ export function createAdaptiveAiFetch(options: {
               headers: { Accept: 'application/json' },
             })
             await response.body?.cancel()
-            return [200, 204, 401, 404, 405, 429].includes(response.status)
+            return [200, 204, 400, 401, 403, 404, 405, 429].includes(response.status)
           } catch {
             return false
           }

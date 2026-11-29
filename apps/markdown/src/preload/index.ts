@@ -59,6 +59,7 @@ const api: MarkdownApi = {
   },
   exportDocx: (request) => ipcRenderer.invoke(MARKDOWN_CHANNELS.exportDocx, request),
   exportPdf: (request) => ipcRenderer.invoke(MARKDOWN_CHANNELS.exportPdf, request),
+  exportPptx: (request) => ipcRenderer.invoke(MARKDOWN_CHANNELS.exportPptx, request),
   print: (request) => ipcRenderer.invoke(MARKDOWN_CHANNELS.print, request),
   getLanguage: () => ipcRenderer.invoke(MARKDOWN_CHANNELS.getLanguage),
   onLanguageChanged: (handler) => {

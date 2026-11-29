@@ -3286,3 +3286,10 @@ export function editGroupChildStroke(
   slide.structureDirty = true
   return true
 }
+
+export {
+  buildDeckPptxBytes,
+  type BuildDeckPlanInput,
+  type DeckStylePreset,
+  type SlidePlanItem,
+} from './deck-builder'

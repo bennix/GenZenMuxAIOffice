@@ -1,6 +1,14 @@
-import { registerAiNetworkIpc } from '@genoffice/electron-utils'
+import { installAdaptiveAiNetwork, registerAiNetworkIpc } from '@genoffice/electron-utils'
+
+installAdaptiveAiNetwork()
 import { publishCompatibleOffice } from '@genoffice/electron-utils'
 import { generateGongwen, type GongwenRequest } from '@genoffice/gongwen'
+import { buildDeckPptxBytes, type BuildDeckPlanInput } from '@genoffice/pptx-engine'
+
+let docsPptxExportedHook: ((path: string) => void) | null = null
+export function setDocsPptxExportedHook(hook: (path: string) => void): void {
+  docsPptxExportedHook = hook
+}
 import { createHash } from 'node:crypto'
 import {
   existsSync,
@@ -3285,6 +3293,28 @@ export function registerDocsIpc(): void {
       return { ok: true }
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    }
+  })
+
+  ipcMain.handle('docs:export-pptx', async (event, plan: BuildDeckPlanInput) => {
+    if (tornDownWcIds.has(event.sender.id) || !plan || !Array.isArray(plan.slides) || !plan.slides.length) {
+      return { ok: false, error: 'docs: bad pptx export request' }
+    }
+    const safeName =
+      String(plan.title || 'presentation')
+        .replace(/[/\\:*?"<>|]/g, '_')
+        .slice(0, 80)
+        .trim() || 'presentation'
+    try {
+      const bytes = await buildDeckPptxBytes(plan)
+      const dir = configuredDefaultSaveDir(app)
+      let target = join(dir, `${safeName}.pptx`)
+      for (let n = 1; existsSync(target); n++) target = join(dir, `${safeName}-${n}.pptx`)
+      await atomicWriteFile(target, Buffer.from(bytes))
+      docsPptxExportedHook?.(target)
+      return { ok: true, path: target }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
     }
   })
 

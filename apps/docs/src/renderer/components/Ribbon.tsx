@@ -4,6 +4,7 @@ import {
   ScreenwritingStudio,
   LessAiToneStudio,
   ResearchStudio,
+  SlidesExportStudio,
   documentResearchMaterial,
   screenplayParagraphs,
   streamPromptText,
@@ -748,6 +749,7 @@ function RibbonInner({
   const [researchMode, setResearchMode] = useState<'research' | 'supervisor'>('research')
   const [researchOpen, setResearchOpen] = useState(false)
   const [lessAiToneOpen, setLessAiToneOpen] = useState(false)
+  const [slidesExportOpen, setSlidesExportOpen] = useState(false)
   useEffect(() => {
     const openArt = () => {
       setArtFlowMounted(true)
@@ -1604,6 +1606,16 @@ function RibbonInner({
           }
         />
       )}
+      {slidesExportOpen && editor && (
+        <SlidesExportStudio
+          open={slidesExportOpen}
+          sourceTitle={editor.getText({ blockSeparator: '\n' }).split('\n')[0]?.slice(0, 40) || '文档演示'}
+          sourceText={editor.getText({ blockSeparator: '\n\n' })}
+          aiApi={window.desktop}
+          onExportPptx={(plan) => window.desktop.exportPptx(plan)}
+          onClose={() => setSlidesExportOpen(false)}
+        />
+      )}
       {lessAiToneOpen && (
         <LessAiToneStudio
           editor={editor}
@@ -1683,6 +1695,16 @@ function RibbonInner({
           onClick={() => setLessAiToneOpen(true)}
         >
           中文润色
+        </button>
+        <button
+          type="button"
+          className="tone-quick-entry"
+          disabled={!hasDoc}
+          title="引导式 AI 生成高可读性 PPT，并直接在 Slides 中打开"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setSlidesExportOpen(true)}
+        >
+          转 PPT
         </button>
         {TABS.filter((tabName) => tabName !== 'file').map((tabName) => (
           <button

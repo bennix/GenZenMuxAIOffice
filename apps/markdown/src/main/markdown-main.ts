@@ -17,13 +17,17 @@ import type { WebContents } from 'electron'
 import {
   configuredDefaultSaveDir,
   contextMenuLabels,
+  installAdaptiveAiNetwork,
   installContextMenu,
   installNavigationGuard,
   safeExternalUrl,
   showOpenDialogWithMemory,
   showSaveDialogWithMemory,
 } from '@genoffice/electron-utils'
+
+installAdaptiveAiNetwork()
 import { createI18n, getUiLang } from '@genoffice/i18n'
+import { buildDeckPptxBytes, type BuildDeckPlanInput } from '@genoffice/pptx-engine'
 import { atomicWriteFile } from './atomic-write'
 import { MARKDOWN_CHANNELS } from '../shared/ipc'
 import type {
@@ -318,6 +322,13 @@ let docxExportedHook: ((path: string) => void) | null = null
 
 export function setMarkdownDocxExportedHook(hook: (path: string) => void): void {
   docxExportedHook = hook
+}
+
+/** Fired after a "convert & open in Slides" export — the shell routes the new .pptx to a slides tab */
+let pptxExportedHook: ((path: string) => void) | null = null
+
+export function setMarkdownPptxExportedHook(hook: (path: string) => void): void {
+  pptxExportedHook = hook
 }
 
 /** Shell menu export entry: ask the renderer to serialize and run the export flow */
@@ -652,6 +663,35 @@ function registerMarkdownIpc(): void {
         if (picked.canceled || !picked.filePath) return { ok: true, canceled: true }
         await writeFile(picked.filePath, bytes)
         return { ok: true, path: picked.filePath }
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      }
+    },
+  )
+
+  ipcMain.handle(
+    MARKDOWN_CHANNELS.exportPptx,
+    async (
+      e,
+      plan: BuildDeckPlanInput,
+    ): Promise<{ ok: boolean; path?: string; error?: string }> => {
+      if (!plan || !Array.isArray(plan.slides) || plan.slides.length === 0) {
+        return { ok: false, error: 'markdown: bad pptx export request' }
+      }
+      const safeName =
+        String(plan.title || tm('untitledFile'))
+          .replace(/[/\\:*?"<>|]/g, '_')
+          .slice(0, 80)
+          .trim() || tm('untitledFile')
+      try {
+        const bytes = await buildDeckPptxBytes(plan)
+        const docPath = savePathByWc.get(e.sender.id)
+        const dir = docPath ? dirname(docPath) : configuredDefaultSaveDir(app)
+        let target = join(dir, `${safeName}.pptx`)
+        for (let n = 1; existsSync(target); n++) target = join(dir, `${safeName}-${n}.pptx`)
+        await writeFile(target, bytes)
+        pptxExportedHook?.(target)
+        return { ok: true, path: target }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
       }
