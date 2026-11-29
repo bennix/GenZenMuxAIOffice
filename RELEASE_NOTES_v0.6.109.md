@@ -9,4 +9,6 @@
 
 检查说明：Slides 测试使用关闭 Node 实验性 Web Storage 的方式运行，避免与 jsdom 冲突。修改文件静态检查中保留 Shell 既有未使用导入错误与 Markdown Hook 依赖警告，本次新增文件 lint 通过。
 
-安装包与公证结果将在验证后补充。Windows 安装包未签署 Authenticode。
+发布验证：Windows、DEB/AppImage、RPM 的独立构建与包校验通过。Apple Silicon 和 Intel 应用及 DMG 均获 Apple 公证 Accepted，签名、票据及 Gatekeeper 检查通过；已挂载 ARM DMG 验证内部应用，打包应用已启动验证。自动更新清单包含两个架构 ZIP 和最终公证 DMG 的 SHA-512。Windows 安装包未签署 Authenticode。
+
+公证提交：Apple Silicon 应用 `e095cfea-5f06-411d-b4da-aab3383562be`、Intel 应用 `2be32123-7fba-4fae-9409-51787c8920c2`、Apple Silicon DMG `54cc781c-c322-4bdf-93fb-4630fe9bc2eb`、Intel DMG `8e2fb428-1b0c-4cb9-b7d3-ac3afa5e7fe5` 均为 Accepted。
