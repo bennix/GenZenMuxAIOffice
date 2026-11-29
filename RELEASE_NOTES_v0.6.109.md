@@ -5,4 +5,8 @@
 - AI 网络可达性探测兼容 400/403 响应，应用启动时统一安装自适应网络。
 - 保留 Word 公式图片与上下文提问、旧公式编辑和前版 PDF 兼容修复。
 
-构建、测试与公证结果将在验证后补充。Windows 安装包未签署 Authenticode。
+验证：AI Provider、PPTX 引擎、UI、Docs、Markdown、Slides 共 2091 项单元测试通过；全工作区类型检查通过。Word 与 Markdown 的端到端测试验证大纲审阅、真实 PPTX 导出、可编辑文字及自动打开 Slides，不调用真实 AI。
+
+检查说明：Slides 测试使用关闭 Node 实验性 Web Storage 的方式运行，避免与 jsdom 冲突。修改文件静态检查中保留 Shell 既有未使用导入错误与 Markdown Hook 依赖警告，本次新增文件 lint 通过。
+
+安装包与公证结果将在验证后补充。Windows 安装包未签署 Authenticode。
