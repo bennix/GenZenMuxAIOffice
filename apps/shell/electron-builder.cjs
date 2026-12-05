@@ -137,6 +137,11 @@ function assertOfficeCliPresent(platform) {
 
 /** @type {import('electron-builder').Configuration} */
 const config = {
+  afterPack: async ({ appOutDir }) => {
+    execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
+      join(__dirname, '../../tools/check-release-credentials.py'), appOutDir,
+    ], { stdio: 'inherit' })
+  },
   appId: 'com.genoffice.app',
   productName: 'ZenOffice',
   // Resolved from the installed electron package so dependency bumps can
