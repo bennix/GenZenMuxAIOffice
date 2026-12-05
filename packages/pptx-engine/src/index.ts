@@ -3189,6 +3189,44 @@ export function findGroupChild(
   return grp && child ? { grp, child } : null
 }
 
+/** Enable DrawingML text reflow only when the user changes the object's size. */
+export function fitResizedText(el: SlideElement, cx: number, cy: number, group?: GroupElement) {
+  const previous = el.transform.offset
+  if (Math.abs(previous.cx - cx) <= 1 && Math.abs(previous.cy - cy) <= 1) return
+  const patch = (xml: string) => xml.replace(/<a:bodyPr\b([^>]*?)(?:\/>|>([\s\S]*?)<\/a:bodyPr>)/g,
+    (_match, attributes: string, content: string = '') => {
+      const attrs = attributes.replace(/\s+wrap="[^"]*"/g, '')
+      const children = content.replace(/<a:(noAutofit|spAutoFit|normAutofit)\b[^>]*?(?:\/>|>[\s\S]*?<\/a:\1>)/g, '')
+      const start = children.search(/<a:(?:scene3d|sp3d|flatTx|extLst)\b/)
+      const at = start < 0 ? children.length : start
+      return `<a:bodyPr${attrs} wrap="square">${children.slice(0, at)}<a:normAutofit/>${children.slice(at)}</a:bodyPr>`
+    })
+  function enable(element: SlideElement): boolean {
+    const bodies = element.type === 'table' ? element.rows.flatMap(row => row.map(cell => cell.text)) :
+      element.type === 'shape' || element.type === 'text' ? [element.text] : []
+    let changed = false
+    if (element.type === 'group') {
+      for (const child of element.children) {
+        if (enable(child)) {
+          patchGroupChildXml(element, child, patch)
+          changed = true
+        }
+      }
+    }
+    for (const body of bodies) {
+      if (!body) continue
+      body.wrap = true
+      body.autofit = 'shrink'
+      delete body.fontScale
+      delete body.lnSpcReduction
+      changed = true
+    }
+    if (changed && element.type !== 'group') element.anchor.originalXml = patch(element.anchor.originalXml)
+    return changed
+  }
+  if (enable(el) && group) patchGroupChildXml(group, el, patch)
+}
+
 /** Group-child geometry editing (offset is in the child EMU coordinate system, incl. chOff). */
 export function editGroupChildTransform(
   slide: Slide,

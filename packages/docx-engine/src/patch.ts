@@ -1,6 +1,7 @@
 import JSZip from 'jszip'
 import {
   applyImageWrap,
+  patchImageParagraphXml,
   generateParagraphXml,
   inlineRunsXml,
   mergePPrFormat,
@@ -513,7 +514,7 @@ export async function saveDocx(
       `<pic:spPr><a:xfrm${rot ? ` rot="${rot * 60000}"` : ''}${image.flipH ? ' flipH="1"' : ''}${image.flipV ? ' flipV="1"' : ''}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>` +
       '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>' +
       '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>'
-    return image.wrap ? applyImageWrap(xml, image.wrap) : xml
+    return image.wrap ? patchImageParagraphXml(applyImageWrap(xml, image.wrap, image.posOffset), { imageLayer: image.imageLayer }) : xml
   }
 
   // ---- new embedded charts: chart part + workbook + relationship + drawing paragraph ----

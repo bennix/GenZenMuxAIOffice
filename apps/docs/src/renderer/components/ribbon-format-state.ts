@@ -30,6 +30,9 @@ export interface RibbonFormatState {
   imageWidthPx: number | null
   imageHeightPx: number | null
   imageHasDocxIndex: boolean
+  wordArtSelected: boolean
+  shapeTextEditable: boolean
+  shapeGrouped: boolean
   textboxSelected: boolean
   shapeFill: string | null
   shapeBorderColor: string | null
@@ -78,6 +81,9 @@ export const EMPTY_FORMAT_STATE: RibbonFormatState = {
   imageWidthPx: null,
   imageHeightPx: null,
   imageHasDocxIndex: false,
+  wordArtSelected: false,
+  shapeTextEditable: false,
+  shapeGrouped: false,
   textboxSelected: false,
   shapeFill: null,
   shapeBorderColor: null,
@@ -194,6 +200,9 @@ export function computeFormatState(
     imageWidthPx: num(protAttrs.imageWidthPx),
     imageHeightPx: num(protAttrs.imageHeightPx),
     imageHasDocxIndex: protAttrs.docxIndex != null,
+    wordArtSelected: !!protAttrs.textboxes?.[0]?.wordArtId,
+    shapeTextEditable: protAttrs.textboxes?.length === 1 && !protAttrs.textboxes[0].readOnly,
+    shapeGrouped: !!protAttrs.shapeGroup,
     textboxSelected: Array.isArray(protAttrs.textboxes) && protAttrs.textboxes.length > 0,
     shapeFill: Array.isArray(protAttrs.textboxes)
       ? str((protAttrs.textboxes[0] as { fill?: string } | undefined)?.fill)

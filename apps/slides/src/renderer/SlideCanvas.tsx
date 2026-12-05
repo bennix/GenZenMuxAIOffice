@@ -147,7 +147,8 @@ export function selectionChromeColor(
 /** PowerPoint-style rotate handle: white disc with a clockwise circular arrow.
  * Rendered once to an offscreen canvas (4× for retina) and applied to the
  * Transformer's `rotater` anchor as a fill pattern (Konva anchors are Rects). */
-const ROTATER_SIZE = 19
+const ipadTouch = import.meta.env.VITE_ZENOFFICE_TARGET === 'ipad'
+const ROTATER_SIZE = ipadTouch ? 26 : 19
 let rotaterIcon: HTMLCanvasElement | null = null
 function getRotaterIcon(): HTMLCanvasElement {
   if (rotaterIcon) return rotaterIcon
@@ -216,6 +217,14 @@ function makeRotateCursor(sizePx: number): string {
 /** Restyle the Transformer's rotate anchor from the default square into the rotate icon.
  * `size` is in canvas px (the caller applies zoom compensation and low-zoom shrinking). */
 function styleRotaterAnchor(anchor: Konva.Rect, size: number): void {
+  if (ipadTouch) {
+    anchor.hitFunc((ctx, rect) => {
+      const pad = rect.width() * 0.6
+      ctx.beginPath()
+      ctx.rect(-pad, -pad, rect.width()+2*pad, rect.height()+2*pad)
+      ctx.fillStrokeShape(rect)
+    })
+  }
   if (!anchor.hasName('rotater')) return
   anchor.setAttrs({
     width: size,
@@ -388,7 +397,7 @@ function applyChromeZoom(tr: Konva.Transformer, zoom: number, nodeCount: number)
   tr.setAttrs({
     borderStrokeWidth: hl,
     anchorStrokeWidth: hl,
-    anchorSize: (8 * cs) / z,
+    anchorSize: (ipadTouch ? 19 : 8 * cs) / z,
     rotateAnchorOffset: (50 * cs) / z,
     anchorStyleFunc: (a: Konva.Rect) => styleRotaterAnchor(a, (ROTATER_SIZE * cs) / z),
   })
@@ -1080,7 +1089,7 @@ export function SlideCanvas({
           // The canvas is CSS-scaled: divide every chrome size by zoom so the frame keeps a constant on-screen weight
           borderStrokeWidth={hairline}
           anchorStrokeWidth={hairline}
-          anchorSize={(8 * chromeScale) / Math.max(zoom, 0.1)}
+          anchorSize={(ipadTouch ? 19 : 8 * chromeScale) / Math.max(zoom, 0.1)}
           rotateAnchorOffset={(50 * chromeScale) / Math.max(zoom, 0.1)}
           anchorStyleFunc={(a) =>
             styleRotaterAnchor(a, (ROTATER_SIZE * chromeScale) / Math.max(zoom, 0.1))
@@ -1435,7 +1444,7 @@ function NodeView({
     // A slight hand slip on click-select (3~5px is common on trackpads) shouldn't trigger a drag: Konva's
     // default 3px threshold is too sensitive, and once it becomes a drag, onDragMove snapping amplifies it into a visible 6px+ jump that commits to the model.
     // The threshold's semantics are "6 screen px": Konva compares in canvas coordinates, so divide by the canvas CSS zoom.
-    dragDistance: 6 / Math.max(zoom, 0.1),
+    dragDistance: (ipadTouch ? 10 : 6) / Math.max(zoom, 0.1),
     onClick: (e: Konva.KonvaEventObject<MouseEvent>) => {
       if (suppressClickRef?.current) {
         suppressClickRef.current = false
@@ -1526,7 +1535,7 @@ function NodeView({
       // Live preview during drag: re-lay out text at the new box size (font size unchanged).
       // Commit width/height only (x/y are managed by the Konva gesture and land in the model with the final commit on release).
       // Offset conversion for flipped elements relies on a one-shot back-calculation at gesture end; preview stays disabled for them.
-      if (!livePreview || box.flipH || box.flipV) return
+      if (ipadTouch || !livePreview || box.flipH || box.flipV) return
       const t = e.target
       const sx = Math.abs(t.scaleX())
       const sy = Math.abs(t.scaleY())
@@ -1546,12 +1555,12 @@ function NodeView({
         true,
       )
     },
-    onTransformEnd: (e: Konva.KonvaEventObject<Event>) => {
+    onTransformEnd: async (e: Konva.KonvaEventObject<Event>) => {
       transformingRef.current = false
       const t = e.target
       const sx = Math.abs(t.scaleX())
       const sy = Math.abs(t.scaleY())
-      onTransform(
+      const commit = onTransform(
         node.sourceId,
         {
           x: t.x() - flipOffX * sx,
@@ -1563,6 +1572,7 @@ function NodeView({
         undefined,
         insideGroupId,
       )
+      if (ipadTouch) await commit
       t.scaleX(t.scaleX() < 0 ? -1 : 1)
       t.scaleY(t.scaleY() < 0 ? -1 : 1)
     },
@@ -1716,6 +1726,9 @@ function NodeView({
     >
       {/* group children don't take hits (listening=false); add a transparent hit area so the whole group can be selected/dragged */}
       {node.type === 'group' && <Rect width={box.w} height={box.h} fill="transparent" />}
+      {ipadTouch && !node.background && (box.w*zoom < 32 || box.h*zoom < 32) &&
+        <Rect x={Math.min(0,(box.w-32/zoom)/2)} y={Math.min(0,(box.h-32/zoom)/2)}
+          width={Math.max(box.w,32/zoom)} height={Math.max(box.h,32/zoom)} fill="transparent" />}
       <NodeBody
         node={node}
         images={images}

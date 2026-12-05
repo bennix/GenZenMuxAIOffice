@@ -55,10 +55,12 @@ export function BeautifySuggestions({
   busy,
   onApply,
   onCancel,
+  onQuick,
 }: {
   page: number
   busy: boolean
-  onApply: (instruction: string, label: string) => void
+  onApply: (instruction: string, label: string, style: (typeof BEAUTIFY_STYLES)[number], large: boolean) => void
+  onQuick?: (style: (typeof BEAUTIFY_STYLES)[number], large: boolean) => void
   onCancel: () => void
 }) {
   const { lang } = useI18n()
@@ -124,6 +126,9 @@ export function BeautifySuggestions({
           ? `标题 ≥ ${large ? 42 : 36} pt · 正文 ≥ ${large ? 28 : 24} pt。预览为风格示意，实际内容由 AI 排版。`
           : `Title ≥ ${large ? 42 : 36} pt · Body ≥ ${large ? 28 : 24} pt. Style samples; AI will lay out your content.`}
       </p>
+      {onQuick && <button type="button" className="beautify-apply" disabled={busy} onClick={() => onQuick(style, large)}>
+        {zh ? '快速应用字体与配色' : 'Quick apply fonts and colors'}
+      </button>}
       <button
         type="button"
         className="beautify-apply"
@@ -134,10 +139,11 @@ export function BeautifySuggestions({
             zh
               ? `使用「${style.zh}」美化第 ${page} 页${large ? '（演讲大字）' : ''}`
               : `Apply ${style.en} to slide ${page}${large ? ' (large type)' : ''}`,
+            style, large,
           )
         }
       >
-        {zh ? '应用此方案' : 'Apply design'}
+        {onQuick ? (zh ? 'AI 重新排版' : 'Redesign with AI') : (zh ? '应用此方案' : 'Apply design')}
       </button>
     </section>
   )

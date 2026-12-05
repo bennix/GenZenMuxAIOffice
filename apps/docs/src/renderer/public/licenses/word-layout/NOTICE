@@ -1,0 +1,31 @@
+F-Office
+Copyright (c) 2026 Onur Solmaz and F-Office Contributors
+
+This product is licensed under the MIT License (MIT).
+
+Third-Party Notices
+-------------------
+
+1. DrawingML Preset Shape Definitions (`crates/f-office-drawingml/presets/NOTICE`)
+   Derived from ECMA-376 preset shape geometry definitions, Ecma International.
+   See `crates/f-office-drawingml/presets/NOTICE` for the full notice.
+
+2. Symbol Font Unicode Mappings (`crates/f-office-fonts`)
+   Based on `dingbat-to-unicode` (BSD-2-Clause License) and Unicode Consortium
+   mapping tables.
+
+3. Windows Code Page Tables (`crates/f-office-fonts`, `crates/f-office-docx`)
+   Derived from Unicode Consortium / Microsoft public code page mapping tables.
+
+4. Hyphenation Patterns (`crates/f-office-hyphenate/data/hyph-*.tex`)
+   TeX `hyph-utf8` hyphenation pattern files for English, French, and Spanish.
+   See the header of each `.tex` file for its individual copyright and license
+   notice.
+
+5. Open Fonts (optional `open-fonts` feature, enabled by default in `foffice`)
+   Provided via the independent `compatifont` project under the SIL Open Font
+   License 1.1 (OFL-1.1).
+
+6. Apache-2.0 and Permissive Rust Dependencies
+   Includes crates licensed under MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause,
+   Unicode-3.0, and Zlib (including `ab_glyph_rasterizer`, `zopfli`, and `ryu`).

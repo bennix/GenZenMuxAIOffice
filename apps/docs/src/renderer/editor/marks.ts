@@ -5,7 +5,7 @@ import {} from '@tiptap/pm/tables'
 import { cssCsFontFamily, cssDualFontFamily, cssFontFamily } from '../line-metrics'
 import { isEastAsianFontName } from '../font-list'
 import { t } from '../i18n/locale'
-import {} from '@genoffice/docx-engine'
+import { wordArtStrokePx } from '@genoffice/ui'
 
 /**
  * Custom schema mirroring the docx-engine Block model 1:1.
@@ -419,6 +419,7 @@ export const TextStyleMark = Mark.create({
   addAttributes() {
     return {
       color: { default: null as string | null },
+      textOutline: { default: null, rendered: false },
       sizeHalfPoints: { default: null as number | null },
       font: { default: null as string | null },
       // the EA face backfills an empty theme slot (line metrics follow the Latin face like LO)
@@ -453,6 +454,10 @@ export const TextStyleMark = Mark.create({
   },
   renderHTML({ mark }) {
     const styles: string[] = []
+    const outline = mark.attrs.textOutline
+    if (outline && /^[a-f0-9]{6}$/i.test(outline.color)) {
+      styles.push(`-webkit-text-stroke:${wordArtStrokePx(outline.widthEmu)}px #${outline.color}`, '-webkit-text-fill-color:currentColor')
+    }
     if (mark.attrs.color) styles.push(`color:#${mark.attrs.color}`)
     if (mark.attrs.sizeHalfPoints)
       styles.push(`font-size:${Number(mark.attrs.sizeHalfPoints) / 2}pt`)

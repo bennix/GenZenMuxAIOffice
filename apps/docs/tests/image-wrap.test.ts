@@ -124,7 +124,7 @@ describe('image wrap in the editor', () => {
       imageOffsetXEmu: null,
       imageOffsetYEmu: null,
     })
-    editor.commands.updateAttributes('docProtected', patch)
+    editor.commands.updateAttributes('docProtected', { ...patch, imageLayer: 7 })
 
     const node = editor.view.dom.querySelector<HTMLElement>('.img-wrap-front')
     const imageWrap = node?.querySelector<HTMLElement>('.doc-img-wrap')
@@ -143,6 +143,7 @@ describe('image wrap in the editor', () => {
       imagePosH: 'right',
       imagePosV: 'top',
     })
+    expect(reparsed.blocks[0].imageLayer).toBe(7)
     expect(reparsed.blocks[0].imageOffsetXEmu).toBeUndefined()
     expect(reparsed.blocks[0].imageOffsetYEmu).toBeUndefined()
     editor.destroy()

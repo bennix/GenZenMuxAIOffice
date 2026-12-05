@@ -79,6 +79,7 @@ const api: DesktopApi = {
   saveBibliography: (path: string, bibText: string) =>
     ipcRenderer.invoke('docs:save-bibliography', path, bibText),
   getRecentFiles: () => ipcRenderer.invoke('docs:recent'),
+  pickImages: () => ipcRenderer.invoke('docs:pick-images'),
   pickImage: () => ipcRenderer.invoke('docs:pick-image'),
   print: (pageWidthTwips: number, pageHeightTwips: number) =>
     ipcRenderer.invoke('docs:print', pageWidthTwips, pageHeightTwips),

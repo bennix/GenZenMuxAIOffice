@@ -904,6 +904,32 @@ export function App() {
     return () => el.removeEventListener('wheel', onWheel)
   }, [hasDoc, viewMode, previewZoom])
 
+  useEffect(() => {
+    const el = stageWrapRef.current
+    if (import.meta.env.VITE_ZENOFFICE_TARGET !== 'ipad' || !el) return
+    let initialDistance = 0, initialZoom = 1
+    const handle = (event: TouchEvent) => {
+      if (event.touches.length !== 2) {
+        if (initialDistance && event.type !== 'touchstart') event.preventDefault()
+        initialDistance = 0
+        return
+      }
+      const [a,b] = Array.from(event.touches)
+      const distance = Math.hypot(a!.clientX-b!.clientX,a!.clientY-b!.clientY)
+      if (!distance) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (!initialDistance) {
+        initialDistance = distance
+        initialZoom = zoomGestureRef.current.pending ?? zoomLiveRef.current
+      }
+      previewZoom(initialZoom * distance / initialDistance, {x:(a!.clientX+b!.clientX)/2,y:(a!.clientY+b!.clientY)/2})
+    }
+    const events = ['touchstart','touchmove','touchend','touchcancel'] as const
+    for (const name of events) el.addEventListener(name,handle,{passive:false,capture:true})
+    return () => { for (const name of events) el.removeEventListener(name,handle,true) }
+  }, [hasDoc,viewMode,previewZoom])
+
   const newBlank = useCallback(async () => {
     const r = await window.slidesApi.newBlank(FIT_WIDTH)
     applyOpen(r)
@@ -2040,10 +2066,12 @@ export function App() {
         fitWidthPx: FIT_WIDTH,
         ...(preview ? { preview: true } : {}),
         ...(groupId ? { groupId } : {}),
-      })
+      }).catch(() => null)
       if (updated) {
         setSlides((s) => s.map((sl, i) => (i === current ? updated : sl)))
         setDirty(true)
+      } else if (!preview) {
+        showToast('未能保存元素的位置或大小，请重新选择该元素。', 'error')
       }
     },
     [current],
@@ -3076,6 +3104,28 @@ export function App() {
                       }
                     >
                       <div className="stage-ai-bar">
+                        {import.meta.env.VITE_ZENOFFICE_TARGET === 'ipad' && <select
+                          className="ipad-element-picker" aria-label="选择页面元素"
+                          value={selectedIds.length===1 ? selectedIds[0] : ''}
+                          onChange={e=>handleCanvasSelect(e.target.value || null)}>
+                          <option value="">选择元素</option>
+                          {slide.nodes.filter(n=>!n.decoration).map((n,i)=>{
+                            const text = 'text' in n ? n.text?.lines.flatMap(l=>l.runs.map(r=>r.text)).join('').slice(0,32) : ''
+                            const kind = ({picture:'图片',text:'文字',shape:'形状',group:'组合',chart:'图表',table:'表格','placeholder-chip':'占位符'})[n.type]
+                            return <option key={n.sourceId} value={n.sourceId}>{i+1} · {kind}{text ? ' · '+text : ''}</option>
+                          })}
+                        </select>}
+                        {import.meta.env.VITE_ZENOFFICE_TARGET === 'ipad' && (
+                          <select className="ipad-element-picker" aria-label="对象层级" value=""
+                            disabled={selectedIds.length !== 1 || !slide.nodes.some(n => n.sourceId === selectedIds[0] && !n.decoration)}
+                            onChange={e => void arrangeActions.reorderSelected(ctxRef.current, selectedIds[0]!, e.target.value as Parameters<typeof arrangeActions.reorderSelected>[2])}>
+                            <option value="" disabled>对象层级</option>
+                            <option value="forward">{t('appCtxBringForward')}</option>
+                            <option value="backward">{t('appCtxSendBackward')}</option>
+                            <option value="front">{t('appCtxBringToFront')}</option>
+                            <option value="back">{t('appCtxSendToBack')}</option>
+                          </select>
+                        )}
                         <button
                           className={`stage-ai-btn${showAi ? ' active' : ''}`}
                           data-tip={t('aiOpenAssistant')}

@@ -1,3 +1,4 @@
+import { ipadPictureControls } from './ipad-picture-controls'
 import { isLegacyEquation } from './legacy-equation'
 import { Editor, Extension, Node } from '@tiptap/core'
 import type { ChainedCommands, RawCommands } from '@tiptap/core'
@@ -1459,6 +1460,9 @@ export const DocProtected = Node.create({
        * Used for drag-to-reposition. Null when the image uses named alignment
        * or is inline.
        */
+      shapeGroup: { default: false },
+      shapeWrapEdited: { default: false },
+      imageLayer: { default: null as number | null },
       imageOffsetXEmu: { default: null as number | null },
       /** margin-relative wp:align preset (Word position gallery) */
       imagePosH: { default: null as string | null },
@@ -1527,7 +1531,7 @@ export const DocProtected = Node.create({
       if (currentNode.attrs.infographicSyntax) dom.addEventListener('dblclick', infographicDblClick)
       const getNode = () => currentNode
       const pos = getPos as () => number | undefined
-      const textboxes = mountTextboxEditors(dom, getNode, pos, editor.view)
+      const textboxes = currentNode.attrs.shapeGroup ? null : mountTextboxEditors(dom, getNode, pos, editor.view)
       const table = wireTableEditing(dom, getNode, pos, editor.view)
       const field = wireFieldEditing(dom, getNode, pos, editor.view)
       const formula = wireFormulaEditing(dom, getNode, pos, editor.view)
@@ -1598,7 +1602,7 @@ export const DocProtected = Node.create({
     }
   },
   addProseMirrorPlugins() {
-    return [imageResizePlugin(), floatingObjectDragPlugin()]
+    return [imageResizePlugin(), floatingObjectDragPlugin(), ...(import.meta.env.VITE_ZENOFFICE_TARGET === 'ipad' ? [ipadPictureControls()] : [])]
   },
 })
 
@@ -1709,7 +1713,28 @@ function protectedDomSpec(node: PmNode): DomSpec {
   }
   if (Array.isArray(textboxes) && textboxes.length > 0) {
     attrs.class += ' doc-protected-textboxes'
+    if (node.attrs.imageLayer != null || node.attrs.imageWrap === 'front' || node.attrs.imageWrap === 'behind') {
+      const rank = Math.min(2147483600, Number(node.attrs.imageLayer ?? 251658240))
+      attrs.style = 'z-index:'+ (node.attrs.imageWrap === 'behind' ? rank - 2147483600 : rank + 2)
+    }
     const boxes = textboxes as TextboxDisplay[]
+    if (node.attrs.shapeGroup || (boxes.length === 1 && (node.attrs.imageWrap || node.attrs.shapeWrapEdited))) {
+      const wrap = node.attrs.imageWrap
+      const grouped = !!node.attrs.shapeGroup
+      const localW = Math.max(1,...boxes.map(b=>(b.offsetXEmu ?? 0)/9525+(b.widthPx ?? 1)))
+      const localH = Math.max(1,...boxes.map(b=>(b.offsetYEmu ?? 0)/9525+(b.heightPx ?? 1)))
+      const w = grouped ? Number(node.attrs.imageWidthPx) : boxes[0]!.widthPx
+      const h = grouped ? Number(node.attrs.imageHeightPx) : boxes[0]!.heightPx
+      const floating = wrap === 'behind' || wrap === 'front'
+      if (wrap) attrs.class += ' img-wrap-'+wrap
+      if (floating) attrs.class += ' doc-protected-floating'
+      const style = (floating ? 'position:absolute;' : 'position:relative;') + 'display:inline-block;' +
+        (w ? 'width:'+w+'px;' : '') + (h ? 'height:'+h+'px;' : '') +
+        (floating ? 'left:'+Number(node.attrs.imageOffsetXEmu ?? 0)/9525+'px;top:'+Number(node.attrs.imageOffsetYEmu ?? 0)/9525+'px;' : '')
+      const members = boxes.map(b=>renderTextboxSpec(grouped ? b : {...b,floating:false}))
+      return ['div',attrs,moveHandleSpec(t('editorMoveTextbox')),['div',{class:'doc-shape-frame',style},['div',{style:grouped ?
+        'position:relative;transform-origin:0 0;transform:scale('+Number(w)/localW+','+Number(h)/localH+');' : ''},...members]]]
+    }
     const diagram = node.attrs.diagramDisplay as DiagramDisplay | null
     // every box floats at its own anchor offset (wrapNone / multi-drawing
     // paragraphs): the wrapper leaves the flow like Word instead of stacking
@@ -1769,6 +1794,9 @@ function protectedDomSpec(node: PmNode): DomSpec {
     if (imageWrap) attrs.class += ` img-wrap-${String(imageWrap)}`
     if (imageWrap === 'front' || imageWrap === 'behind') {
       attrs.class += ' doc-protected-floating'
+      const rank = Math.min(2147483600, Number(node.attrs.imageLayer ?? 251658240))
+      const z = imageWrap === 'behind' ? rank - 2147483600 : rank + 2
+      attrs.style = `${attrs.style ?? ''};z-index:${z}`
     }
     // no-wrap / behind-text floats: approximate the anchor position — margin
     // alignment via text-align, numeric posOffset via a transform on the INNER
@@ -2009,6 +2037,7 @@ export function buildProtectedDom(node: PmNode): HTMLElement {
 }
 
 export interface ProtectedContentEditor {
+  activateText?: () => void
   setEditable(editable: boolean): void
   commit(): void
 }
@@ -2074,6 +2103,7 @@ function wireProtectedInteractionMode(
     if (
       target instanceof HTMLElement &&
       !dom.contains(target) &&
+      !target.closest('[data-shape-text-tools]') &&
       dom.classList.contains('doc-content-editing')
     ) {
       setEditing(false)
@@ -2088,11 +2118,43 @@ function wireProtectedInteractionMode(
 
   setEditing(false)
   dom.addEventListener('mousedown', onMouseDown, true)
+  const editShapeText = () => {
+    const input = dom.querySelector<HTMLElement>('.doc-textbox-editor')
+    if (!view.editable || !input) return
+    const pos = getPos()
+    const node = typeof pos === 'number' ? view.state.doc.nodeAt(pos) : null
+    const boxes = node?.attrs.textboxes as TextboxDisplay[] | undefined
+    const box = boxes?.[0]
+    if (node && pos != null && boxes?.length === 1 && box && !box.paras.some(p=>p.runs.some(r=>r.text))) {
+      const paras = box.paras.length ? box.paras : [{runs:[]}]
+      const next = {...box, verticalAlign:box.verticalAlign ?? 'center', paras:paras.map(p=>({...p,align:p.align ?? 'center'}))}
+      view.dispatch(view.state.tr.setNodeMarkup(pos,undefined,{...node.attrs,textboxes:[next]}))
+    }
+    setEditing(true)
+    input.focus()
+    const range = document.createRange()
+    const paragraph = input.lastElementChild ?? input
+    range.selectNodeContents(paragraph)
+    range.collapse(!paragraph.textContent)
+    const selection = window.getSelection()
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+    contentEditor?.activateText?.()
+  }
+  const applyWordArt = () => {
+    setEditing(false)
+    selectObject()
+    view.focus()
+  }
+  dom.addEventListener('zenoffice:apply-wordart', applyWordArt)
+  dom.addEventListener('zenoffice:edit-shape-text', editShapeText)
   dom.addEventListener('dblclick', onDoubleClick, true)
   document.addEventListener('mousedown', onDocumentMouseDown, true)
   dom.addEventListener('keydown', onKeyDown, true)
   return () => {
     dom.removeEventListener('mousedown', onMouseDown, true)
+    dom.removeEventListener('zenoffice:apply-wordart', applyWordArt)
+    dom.removeEventListener('zenoffice:edit-shape-text', editShapeText)
     dom.removeEventListener('dblclick', onDoubleClick, true)
     document.removeEventListener('mousedown', onDocumentMouseDown, true)
     dom.removeEventListener('keydown', onKeyDown, true)
@@ -2503,6 +2565,12 @@ function mountTextboxEditors(
   const sync = (boxes: TextboxDisplay[] | null) => {
     if (!boxes || boxes === knownBoxes) return
     knownBoxes = boxes
+    const frame = dom.querySelector<HTMLElement>('.doc-shape-frame')
+    if (frame && boxes.length === 1) {
+      const box = boxes[0]!
+      frame.style.width = box.widthPx ? box.widthPx + 'px' : ''
+      frame.style.height = box.heightPx ? box.heightPx + 'px' : ''
+    }
     boxes.forEach((box, i) => {
       const sub = editors[i]
       if (sub && !sub.isDestroyed) sub.commands.setContent(textboxDocJson(box))
@@ -2532,7 +2600,108 @@ function mountTextboxEditors(
       sub.destroy()
     }
   }
-  return { cleanup, sync, setEditable, commit }
+  return { cleanup, sync, setEditable, commit, activateText: () => setActiveSubEditor(editors[0] ?? null) }
+}
+
+function startImageResize(view: EditorView, event: MouseEvent) {
+  const target = event.target as HTMLElement
+  if (!view.editable || !target.closest('.img-resize-handle')) return false
+  const wrapper = target.closest('.doc-protected') as HTMLElement | null
+  const img = wrapper?.querySelector('img.doc-protected-img') as HTMLImageElement | null
+  if (!wrapper || !img) return false
+  event.preventDefault()
+
+  let pos = -1
+  view.state.doc.descendants((node, p) => {
+    if (pos !== -1) return false
+    if (node.type.name === 'docProtected' && view.nodeDOM(p) === wrapper) pos = p
+    return pos === -1
+  })
+  if (pos === -1) return false
+
+  view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)))
+
+  // CSS `zoom` scales client coordinates; divide it back out
+  const zoomEl = document.querySelector('.doc-zoom') as HTMLElement | null
+  const zoom = zoomEl ? parseFloat(getComputedStyle(zoomEl).zoom || '1') || 1 : 1
+  const startRect = img.getBoundingClientRect()
+  const startNode = view.state.doc.nodeAt(pos)
+  if (!startNode) return false
+  // Prefer the model extent. The painted rect may have been squeezed
+  // by legacy max-width CSS, which would otherwise corrupt the aspect
+  // ratio as soon as a drag starts.
+  const modelW = Number(startNode.attrs.imageWidthPx)
+  const modelH = Number(startNode.attrs.imageHeightPx)
+  const startW = modelW > 0 ? modelW : startRect.width / zoom
+  const ratio =
+    modelW > 0 && modelH > 0
+      ? modelH / modelW
+      : startRect.width > 0
+        ? startRect.height / startRect.width
+        : 1
+  const pointer = 'pointerId' in event ? (event as PointerEvent).pointerId : null
+  const moveEvent = pointer === null ? 'mousemove' : 'pointermove'
+  const upEvent = pointer === null ? 'mouseup' : 'pointerup'
+  const startX = event.clientX
+  let moved = false
+  let lastWidth = startW
+  let pendingWidth: number | null = null
+  let frame: number | null = null
+
+  const widthAt = (e: MouseEvent) => Math.max(24, startW + (e.clientX - startX) / zoom)
+  const commitWidth = (rawWidth: number) => {
+    const w = Math.round(rawWidth)
+    const node = view.state.doc.nodeAt(pos)
+    if (!node || node.type.name !== 'docProtected') return
+    if (
+      Number(node.attrs.imageWidthPx) === w &&
+      Number(node.attrs.imageHeightPx) === Math.round(w * ratio)
+    ) {
+      return
+    }
+    const tr = view.state.tr.setNodeMarkup(pos, undefined, {
+        ...node.attrs,
+        imageWidthPx: w,
+        imageHeightPx: Math.round(w * ratio),
+      })
+    view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, pos)))
+  }
+  const flushPending = () => {
+    frame = null
+    if (pendingWidth == null) return
+    const w = pendingWidth
+    pendingWidth = null
+    commitWidth(w)
+  }
+  const onMove = (e: MouseEvent) => {
+    if (pointer !== null && (e as PointerEvent).pointerId !== pointer) return
+    if (Math.abs(e.clientX - startX) < 1) return
+    moved = true
+    lastWidth = widthAt(e)
+    pendingWidth = lastWidth
+    // Updating the document model keeps resizing alive even if
+    // pagination recreates the image NodeView in the middle of a drag.
+    if (frame == null) frame = requestAnimationFrame(flushPending)
+  }
+  const onUp = (end: MouseEvent) => {
+    if (pointer !== null && (end as PointerEvent).pointerId !== pointer) return
+    window.removeEventListener('pointercancel', onUp)
+    window.removeEventListener(moveEvent, onMove)
+    window.removeEventListener(upEvent, onUp)
+    // Selecting or merely pressing the handle must not rewrite a
+    // constrained image's model size. Commit only an actual drag.
+    if (!moved) return
+    if (frame != null) cancelAnimationFrame(frame)
+    frame = null
+    pendingWidth = null
+    // Always commit the last mousemove. A mouseup can arrive before
+    // the scheduled animation frame, especially during a fast drag.
+    commitWidth(lastWidth)
+  }
+  window.addEventListener(moveEvent, onMove)
+  window.addEventListener(upEvent, onUp)
+  if (pointer !== null) window.addEventListener('pointercancel', onUp)
+  return true
 }
 
 /** drag the corner handle of a selected image to resize it */
@@ -2540,6 +2709,23 @@ function imageResizePlugin(): Plugin {
   return new Plugin({
     props: {
       handleDOMEvents: {
+        pointerdown: (view, event) => {
+          if (event.pointerType === 'mouse' || !event.isPrimary || !view.editable) return false
+          const target = event.target as HTMLElement
+          if (target.closest('.img-resize-handle')) return startImageResize(view, event)
+          const wrap = target.closest('[data-doc-protected="image"]')
+          if (!wrap || !target.closest('.doc-img-wrap')) return false
+          const pos = view.posAtDOM(wrap, 0) - 1
+          // Atom NodeViews can resolve on either side of their DOM boundary.
+          for (const at of [pos, pos + 1]) {
+            if (at >= 0 && view.nodeDOM(at) === wrap) {
+              event.preventDefault()
+              view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, at)))
+              return true
+            }
+          }
+          return false
+        },
         mousedown: (view, event) => {
           const target = event.target as HTMLElement
           if (target.classList?.contains('box-resize-handle')) {
@@ -2634,97 +2820,7 @@ function imageResizePlugin(): Plugin {
             window.addEventListener('mouseup', onUp)
             return true
           }
-          if (!target.classList?.contains('img-resize-handle')) return false
-          const wrapper = target.closest('.doc-protected') as HTMLElement | null
-          const img = wrapper?.querySelector('img.doc-protected-img') as HTMLImageElement | null
-          if (!wrapper || !img) return false
-          event.preventDefault()
-
-          let pos = -1
-          view.state.doc.descendants((node, p) => {
-            if (pos !== -1) return false
-            if (node.type.name === 'docProtected' && view.nodeDOM(p) === wrapper) pos = p
-            return pos === -1
-          })
-          if (pos === -1) return false
-
-          view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)))
-
-          // CSS `zoom` scales client coordinates; divide it back out
-          const zoomEl = document.querySelector('.doc-zoom') as HTMLElement | null
-          const zoom = zoomEl ? parseFloat(getComputedStyle(zoomEl).zoom || '1') || 1 : 1
-          const startRect = img.getBoundingClientRect()
-          const startNode = view.state.doc.nodeAt(pos)
-          if (!startNode) return false
-          // Prefer the model extent. The painted rect may have been squeezed
-          // by legacy max-width CSS, which would otherwise corrupt the aspect
-          // ratio as soon as a drag starts.
-          const modelW = Number(startNode.attrs.imageWidthPx)
-          const modelH = Number(startNode.attrs.imageHeightPx)
-          const startW = modelW > 0 ? modelW : startRect.width / zoom
-          const ratio =
-            modelW > 0 && modelH > 0
-              ? modelH / modelW
-              : startRect.width > 0
-                ? startRect.height / startRect.width
-                : 1
-          const startX = event.clientX
-          let moved = false
-          let lastWidth = startW
-          let pendingWidth: number | null = null
-          let frame: number | null = null
-
-          const widthAt = (e: MouseEvent) => Math.max(24, startW + (e.clientX - startX) / zoom)
-          const commitWidth = (rawWidth: number) => {
-            const w = Math.round(rawWidth)
-            const node = view.state.doc.nodeAt(pos)
-            if (!node || node.type.name !== 'docProtected') return
-            if (
-              Number(node.attrs.imageWidthPx) === w &&
-              Number(node.attrs.imageHeightPx) === Math.round(w * ratio)
-            ) {
-              return
-            }
-            view.dispatch(
-              view.state.tr.setNodeMarkup(pos, undefined, {
-                ...node.attrs,
-                imageWidthPx: w,
-                imageHeightPx: Math.round(w * ratio),
-              }),
-            )
-          }
-          const flushPending = () => {
-            frame = null
-            if (pendingWidth == null) return
-            const w = pendingWidth
-            pendingWidth = null
-            commitWidth(w)
-          }
-          const onMove = (e: MouseEvent) => {
-            if (Math.abs(e.clientX - startX) < 1) return
-            moved = true
-            lastWidth = widthAt(e)
-            pendingWidth = lastWidth
-            // Updating the document model keeps resizing alive even if
-            // pagination recreates the image NodeView in the middle of a drag.
-            if (frame == null) frame = requestAnimationFrame(flushPending)
-          }
-          const onUp = () => {
-            window.removeEventListener('mousemove', onMove)
-            window.removeEventListener('mouseup', onUp)
-            // Selecting or merely pressing the handle must not rewrite a
-            // constrained image's model size. Commit only an actual drag.
-            if (!moved) return
-            if (frame != null) cancelAnimationFrame(frame)
-            frame = null
-            pendingWidth = null
-            // Always commit the last mousemove. A mouseup can arrive before
-            // the scheduled animation frame, especially during a fast drag.
-            commitWidth(lastWidth)
-          }
-          window.addEventListener('mousemove', onMove)
-          window.addEventListener('mouseup', onUp)
-          return true
+          return startImageResize(view, event)
         },
       },
     },

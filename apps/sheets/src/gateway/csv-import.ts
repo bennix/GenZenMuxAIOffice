@@ -244,5 +244,5 @@ async function xlsxBufferFromRows(
       '</Relationships>',
   )
   zip.file('xl/worksheets/sheet1.xml', buildWorksheetXml(rows))
-  return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
+  return Buffer.from(await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }))
 }

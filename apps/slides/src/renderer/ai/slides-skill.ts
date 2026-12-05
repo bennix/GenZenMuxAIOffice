@@ -9,6 +9,7 @@ import type {
 import type { AddSmartArtOp, AgentToolCall, AgentToolDef, EditParagraph } from '../../shared/ipc'
 import { auditSlideLayout, formatAudit } from './layout-audit'
 import { runLayoutScript, type LayoutScriptElement, type SlideStylePatch } from './layout-script'
+import { ipadPlanSlide } from './ipad-plan-slide'
 import { t } from '../i18n/locale'
 
 const generatedImages = new Map<string, string>()
@@ -135,7 +136,7 @@ export interface DeckAccess {
     canvasW: number
     canvasH: number
     signal?: AbortSignal
-  }): Promise<{ ok: boolean; marker?: string; error?: string }>
+  }): Promise<{ ok: boolean; marker?: string; error?: string; retryable?: boolean }>
   /**
    * In-tool Style Skill generation:
    * a dedicated LLM call focused on producing a complete structured visual style guide
@@ -727,6 +728,7 @@ const TOOLS: AgentToolDef[] = [
             properties: {
               title: { type: 'string', description: 'Page title' },
               type: { type: 'string', description: 'cover|content|data|closing' },
+              display_copy: { type: 'string', description: 'Final audience-facing body or subtitle only, without layout instructions or field labels.' },
               brief: {
                 type: 'string',
                 description:
@@ -744,7 +746,7 @@ const TOOLS: AgentToolDef[] = [
                   "English image-search keywords for this page's image slots (one per slot; [] for no images)",
               },
             },
-            required: ['title', 'brief', 'layout'],
+            required: ['title', 'brief', 'layout', ...(import.meta.env?.VITE_ZENOFFICE_TARGET === 'ipad' ? ['display_copy'] : [])],
           },
         },
       },
@@ -842,6 +844,7 @@ const TOOLS: AgentToolDef[] = [
             properties: {
               title: { type: 'string', description: 'Page title' },
               type: { type: 'string', description: 'cover|content|data|closing' },
+              display_copy: { type: 'string', description: 'Final audience-facing body or subtitle only, without layout instructions or field labels.' },
               brief: {
                 type: 'string',
                 description: 'Page content description (use real data/facts)',
@@ -854,7 +857,7 @@ const TOOLS: AgentToolDef[] = [
                   "English image-search keywords for this page's image slots (the system searches internally and fills real URLs back); if you already know real http(s) URLs pass them directly (respected, not re-searched); [] for no images",
               },
             },
-            required: ['title', 'brief', 'layout'],
+            required: ['title', 'brief', 'layout', ...(import.meta.env?.VITE_ZENOFFICE_TARGET === 'ipad' ? ['display_copy'] : [])],
           },
         },
         insert_mode: {
@@ -2494,11 +2497,12 @@ async function executeTool(
           if (audit) lastErr = `Readability/content audit: ${audit}`
           else marker = res.marker
         } else lastErr = res.error ?? t('aiErrUnknown')
+        if (res.retryable === false) break
       }
       if (!marker)
         return fail(
           t('aiFailRegen'),
-          `ZenMux page generation failed (2 attempts): ${lastErr}. Do not keep calling regenerate_slide in a loop. Instead, make the requested changes in place with execute_slide_script / set_element_*, or tell the user to verify the ZenMux API Key and retry. The page was not modified.`,
+          `ZenMux page generation failed: ${lastErr}. Do not keep calling regenerate_slide in a loop. Instead, make the requested changes in place with execute_slide_script / set_element_*, or tell the user to verify the ZenMux API Key and retry. The page was not modified.`,
         )
       const r = await access.regenerateSlide(idx, marker)
       if (!r.ok)
@@ -2738,7 +2742,15 @@ async function executeTool(
       // walk every page's image_queries and replace "English keywords (non-URL)" with real image URLs.
       // Entries that are already http(s) URLs are respected upstream, not re-searched; pages whose search failed keep an empty array (fail-open).
       // The same keyword is searched once per deck (fetching several candidates at once); allocation skips already-used URLs to avoid duplicate images across pages.
-      if (access.searchImages) {
+      const ipadDeck = import.meta.env?.VITE_ZENOFFICE_TARGET === 'ipad'
+      const imageSettings = ipadDeck ? await window.slidesApi.getAiSettings() : undefined
+      const imageModel = imageSettings?.providers[imageSettings.provider]?.imageModel?.trim()
+      if (ipadDeck) {
+        const missing = pages.findIndex(p => p.type !== 'cover' && (typeof p.display_copy !== 'string' || !p.display_copy.trim()))
+        if (missing >= 0) return fail(t('aiFailGenDeck'), `Page ${missing + 1} needs audience-facing display_copy. Supply display_copy for each content page and resubmit the plan. Keep production instructions in brief.`)
+      }
+      let pageIllustration = ''
+      if (access.searchImages && !imageModel) {
         const isUrl = (s: string) => /^https?:\/\//i.test(s)
         const normKw = (s: string) => s.toLowerCase().replace(/\s+/g, ' ')
         // Collect deduplicated search keywords across the deck
@@ -2924,6 +2936,7 @@ async function executeTool(
             title: String(p.title ?? ''),
             brief:
               String(p.brief ?? '') +
+              (p.display_copy ? '\nAudience-facing copy: ' + String(p.display_copy) : '') +
               (repairError
                 ? `\nThe previous slide failed layout validation: ${repairError}\nRebuild this page with fewer words, readable fonts and all text inside its containers. Preserve the key facts. Do not shrink fonts or clip overflow.`
                 : ''),
@@ -2940,6 +2953,7 @@ async function executeTool(
             return res.marker
           }
           lastErr = res.error ?? t('aiErrUnknown')
+          if (res.retryable === false) break
         }
         pageErrors[pageIndex - 1] = lastErr
         return null
@@ -2955,7 +2969,7 @@ async function executeTool(
             let r = await access.generateFromHtml!([html], m, deckName)
             // Repeating the same invalid HTML cannot fix typography or overflow.
             // Feed the compiler's concrete findings into one bounded regeneration.
-            if (!r.ok && r.error?.includes('Slide layout check failed') && !cancelled()) {
+            if (!ipadDeck && !r.ok && r.error?.includes('Slide layout check failed') && !cancelled()) {
               const repaired = await genOne(pages[nextToLand], nextToLand + 1, r.error)
               if (cancelled()) return
               if (repaired) {
@@ -3004,7 +3018,26 @@ async function executeTool(
       // This keeps the visible deck in sync and avoids waiting for a batch partner.
       for (let idx = 0; idx < total; idx++) {
         if (cancelled()) break
-        const html = await genOne(pages[idx], idx + 1)
+        pageIllustration = ''
+        const plan = pages[idx]
+        const queries = Array.isArray(plan.image_queries) ? plan.image_queries.map(String) : []
+        if (imageModel && !queries.some(q => /^https?:\/\//i.test(q)) &&
+            (idx === 0 || queries.length || /配图|插画|主视觉|产品图|illustration|hero image/i.test(String(plan.brief)))) {
+          access.onProgress?.({ stage: 'images', label: t('aiStageImages'), done: idx, total, status: 'running', summary: `正在为第 ${idx + 1} 页生成配图 · ${imageModel}` })
+          try {
+            const image = await window.slidesApi.generateImage({ model: imageModel, aspectRatio: '3:2',
+              prompt: [topic, plan.title, plan.brief, ...queries, '仅生成与本页主题对应的主视觉图片，无标题、正文或版式说明。'].filter(Boolean).join('\n') })
+            if (image.base64) pageIllustration = `data:${image.mime || 'image/png'};base64,${image.base64}`
+            else if (image.url && /^https:\/\//i.test(image.url)) pageIllustration = image.url
+            else throw Error(image.error || '模型未返回图片')
+          } catch (error) {
+            deckImageFails.push({ page: idx + 1, url: String(error).slice(0, 180) })
+          }
+          if (cancelled()) break
+        }
+        const html = ipadDeck
+          ? ipadPlanSlide(plan, pageIllustration || queries.find(q => /^https:\/\//i.test(q)) || '', styleSkill)
+          : await genOne(plan, idx + 1)
         if (cancelled()) break
         if (html && html.length > 0) {
           htmlByIndex[idx] = html
@@ -3527,7 +3560,7 @@ async function executeTool(
         color: color.startsWith('#') ? color : `#${color}`,
         fitWidthPx: access.fitWidthPx,
       })
-      if (!r) return fail(t('aiFailBackground'), 'Setting failed')
+      if (!Array.isArray(r)) return fail(t('aiFailBackground'), 'Setting failed')
       access.applyDeck(r)
       return {
         output:

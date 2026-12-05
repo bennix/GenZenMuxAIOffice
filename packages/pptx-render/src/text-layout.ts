@@ -459,17 +459,28 @@ export function layoutText(input: TextLayoutInput): RenderTextLayout {
   const availHeight = Math.max(boxHeightPx - insets.t - insets.b, 1)
   const wrap = body.wrap !== false
 
-  if (body.vert)
-    return layoutTextVertical(
+  if (body.vert) {
+    const vert = body.vert
+    const buildVertical = (fontScale: number) => layoutTextVertical(
       body,
-      body.vert,
+      vert,
       availWidth,
       availHeight,
       insets,
       wrap,
       metrics,
       vp.scale,
+      fontScale,
     )
+    let result = buildVertical(body.autofit === 'shrink' ? body.fontScale ?? 1 : 1)
+    if (body.autofit === 'shrink') {
+      for (const [step] of SHRINK_STEPS) {
+        if (result.contentWidth <= availWidth && result.layout.lines.every(line => line.height <= availHeight)) break
+        if (step < result.layout.fontScale) result = buildVertical(step)
+      }
+    }
+    return result.layout
+  }
 
   const build = (fontScale: number, lnSpcRed: number) =>
     layoutAll(body, availWidth, wrap, metrics, vp.scale, fontScale, lnSpcRed)
@@ -483,7 +494,9 @@ export function layoutText(input: TextLayoutInput): RenderTextLayout {
   let fontScale = storedScale
   let lnSpcReduction = storedRed
   let result = build(fontScale, lnSpcReduction)
-  if (body.autofit === 'shrink' && result.contentHeight > availHeight) {
+  const fits = (r: typeof result) => r.contentHeight <= availHeight &&
+    r.lines.every(line => line.runs.every(run => run.x >= -0.5 && run.x + run.widthPx <= availWidth + 0.5))
+  if (body.autofit === 'shrink' && !fits(result)) {
     for (const [fs, red] of SHRINK_STEPS) {
       if (fs >= storedScale - 1e-6) continue
       const effRed = Math.max(red, storedRed)
@@ -491,7 +504,7 @@ export function layoutText(input: TextLayoutInput): RenderTextLayout {
       fontScale = fs
       lnSpcReduction = effRed
       result = r
-      if (r.contentHeight <= availHeight) break
+      if (fits(r)) break
       // Still doesn't fit after all steps → stop at 25% (overflow allowed)
     }
   }
@@ -551,7 +564,6 @@ const SHRINK_STEPS: Array<[number, number]> = [
  *   column layout as eaVert;
  * - PowerPoint rotates Latin characters 90° under eaVert; here they stay upright
  *   (one grapheme per cell);
- * - autofit doesn't self-iterate (only reuses the stored fontScale);
  *   justify/bidi/marL/super-subscript shifts are skipped.
  * Coordinate conventions match horizontal layout: GlyphRun.x/baselineY are relative
  * to the content area's (inside insets) top-left, zero renderer changes.
@@ -566,8 +578,8 @@ function layoutTextVertical(
   wrap: boolean,
   metrics: FontMetricsProvider,
   scale: number,
-): RenderTextLayout {
-  const fontScale = body.autofit === 'shrink' ? (body.fontScale ?? 1) : 1
+  fontScale: number,
+): { layout: RenderTextLayout; contentWidth: number } {
 
   interface Col {
     runs: GlyphRun[] // baselineY fixed relative to column top; x parked at 0, backfilled by column position in pass two
@@ -772,7 +784,7 @@ function layoutTextVertical(
     }
   })
 
-  return { lines, insets, anchor, fontScale, contentHeight, wrap, vert }
+  return { layout: { lines, insets, anchor, fontScale, contentHeight, wrap, vert }, contentWidth: contentW }
 }
 
 /** Paragraph horizontal alignment → line x offset (center/right; justify treated as left for now). */

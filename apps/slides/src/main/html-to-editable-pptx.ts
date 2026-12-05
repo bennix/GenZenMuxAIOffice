@@ -568,6 +568,6 @@ export async function buildEditableSlidePptx(
     }
   }
 
-  const bytes = await pptx.write({ outputType: 'nodebuffer' })
-  return { bytes: await prepareCompatiblePptxBytes(new Uint8Array(bytes as Buffer)), imageFailures }
+  const bytes = await pptx.write({ outputType: 'uint8array' })
+  return { bytes: await prepareCompatiblePptxBytes(new Uint8Array(bytes as Uint8Array)), imageFailures }
 }

@@ -101,6 +101,7 @@ export interface FileActionContext {
   setStatus: (status: string) => void
   setRecent: (paths: string[]) => void
   setShowAi: (show: boolean) => void
+  onDocumentOpened?: (existing: boolean) => void
   setDoc: Dispatch<SetStateAction<DocState | null>>
   setAiPanelKey: Dispatch<SetStateAction<number>>
   setDocCss: (css: string) => void
@@ -214,6 +215,7 @@ export async function loadFile(
     ctx.editor.commands.setContent(blocksToPmDoc(parsed.blocks, readSections(parsed)) as never)
     resetEditorHistory(ctx.editor)
     noteDocumentSwapped()
+    ctx.onDocumentOpened?.(true)
     ctx.setDoc({ parsed, filePath: result.path, fileName: result.name, hash: result.hash })
     ctx.setAiPanelKey((k) => k + 1)
     ctx.setDocCss(docStyleCss(parsed))
@@ -302,6 +304,7 @@ export async function newFile(ctx: FileActionContext): Promise<boolean | undefin
     ctx.editor.commands.setContent(blocksToPmDoc(parsed.blocks, readSections(parsed)) as never)
     resetEditorHistory(ctx.editor)
     noteDocumentSwapped()
+    ctx.onDocumentOpened?.(false)
     ctx.setDoc({ parsed, filePath: null, fileName: t('appUntitledDocx'), hash: '', isBlank: true })
     ctx.setAiPanelKey((k) => k + 1)
     ctx.setDocCss(docStyleCss(parsed))

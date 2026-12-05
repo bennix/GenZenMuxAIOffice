@@ -87,6 +87,7 @@ const EDIT_FONT_BY_ID = new Map<string, (typeof EDIT_FONTS)[number]>(
   EDIT_FONTS.map((f) => [f.id, f]),
 )
 
+import { isIPadApp } from './ipad-platform'
 GlobalWorkerOptions.workerSrc = workerUrl
 
 // cmaps/standard fonts/wasm are statically copied by the build into pdfjs/ of the renderer output (same path on the dev server)
@@ -1222,6 +1223,7 @@ export default function App() {
   const [reviewOpen, setReviewOpen] = useState(false)
   const [researchOpen, setResearchOpen] = useState(false)
   const [aiRegionSelecting, setAiRegionSelecting] = useState(false)
+  const [regionRetry, setRegionRetry] = useState(false)
   const [aiRegionDraft, setAiRegionDraft] = useState<PageRegionSlice[]>([])
   const [aiRegionContext, setAiRegionContext] = useState<PdfAiRegionContext | null>(null)
   const aiRegionDragRef = useRef<{
@@ -1523,6 +1525,10 @@ export default function App() {
     setEditTextMode(false)
     setSelected(null)
     setAiRegionDraft([])
+    setRegionRetry(false)
+    setEditImageMode(false)
+    setImagePick(null)
+    setPendingSign(null)
     setAiRegionSelecting(true)
   }, [aiRegionSelecting, cancelAiRegionSelection])
 
@@ -1638,7 +1644,7 @@ export default function App() {
 
   const startAiRegionDrag = useCallback(
     (pageIndex: number, event: React.PointerEvent<HTMLDivElement>) => {
-      if (!aiRegionSelecting || event.button !== 0) return
+      if (!aiRegionSelecting || aiRegionDragRef.current || event.button !== 0) return
       const start = scrollContentPoint(event.clientX, event.clientY)
       if (!start) return
       event.preventDefault()
@@ -1674,6 +1680,7 @@ export default function App() {
       aiRegionDragRef.current = null
       setAiRegionDraft([])
       if (captureAiRegions(regions)) setAiRegionSelecting(false)
+      else setRegionRetry(true)
     },
     [aiRegionSlicesAt, captureAiRegions],
   )
@@ -4703,6 +4710,7 @@ export default function App() {
           )}
           {ribbonTab === 'edit' && (
             <>
+              {!isIPadApp && <>
               <div className="ribbon-group">
                 <div className="ribbon-group-items">
                   <button
@@ -4726,6 +4734,7 @@ export default function App() {
                 </div>
               </div>
               <div className="ribbon-sep" />
+              </>}
               <div className="ribbon-group">
                 <div className="ribbon-group-items">
                   <button
@@ -4759,6 +4768,7 @@ export default function App() {
                 </div>
               </div>
               <div className="ribbon-sep" />
+              {!isIPadApp && <>
               <div className="ribbon-group">
                 <div
                   ref={textStyleRibbonRef}
@@ -4833,6 +4843,7 @@ export default function App() {
                 </div>
               </div>
               <div className="ribbon-sep" />
+              </>}
               <div className="ribbon-group">
                 <div className="ribbon-group-items">
                   <button
@@ -5068,7 +5079,10 @@ export default function App() {
             >
               {aiRegionSelecting && (
                 <div className="pdf-ai-region-hint">
-                  可跨页拖动框选 AI 上下文 · Drag across pages · Esc 取消
+                  {isIPadApp ? <>
+                    <span>{regionRetry ? '请在已显示的页面上重新框选，选区稍大一些。' : '用手指或 Apple Pencil 拖出选区，松开后即可提问。'}</span>
+                    <button type="button" onClick={cancelAiRegionSelection}>取消框选</button>
+                  </> : '可跨页拖动框选 AI 上下文 · Drag across pages · Esc 取消'}
                 </div>
               )}
               {rows.map((row, r) => (

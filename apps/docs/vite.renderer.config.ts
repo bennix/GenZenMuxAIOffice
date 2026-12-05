@@ -3,6 +3,8 @@ import { defineConfig } from 'vite'
 
 // renderer-only dev server (embedded by the shell via DOCS_RENDERER_URL for HMR; no standalone Electron)
 export default defineConfig({
+  optimizeDeps: { exclude: ['@f-office/docs', '@f-office/core'] },
+  worker: { format: 'es' },
   root: 'src/renderer',
   plugins: [react()],
   server: {

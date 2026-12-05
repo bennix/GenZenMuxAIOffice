@@ -1,3 +1,4 @@
+import { insertImageNodes } from '../editor/image-insert'
 import type { Editor } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { ChartDisplay, NewChart } from '@genoffice/docx-engine'
@@ -324,10 +325,7 @@ async function insertImageBytes(
     const w = Math.round(natural.width * scale)
     const h = Math.round(natural.height * scale)
     const userEditedDuringFetch = editedExternally(editor)
-    editor
-      .chain()
-      .focus()
-      .insertContent({
+    const inserted = insertImageNodes(editor,[{
         type: 'docProtected',
         attrs: {
           docxIndex: null,
@@ -338,8 +336,8 @@ async function insertImageBytes(
           imageHeightPx: h,
           genImage: { base64: image.base64, mime: image.mime, widthPx: w, heightPx: h },
         },
-      })
-      .run()
+      }])
+    if (!inserted) return fail(t('aiSumInsertImage'),'无法插入图片')
     if (!userEditedDuringFetch) markDocSeen(editor)
     return {
       output: `Generated and inserted the image (${w}×${h}px).`,

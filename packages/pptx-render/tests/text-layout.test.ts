@@ -604,6 +604,16 @@ describe('vertical text (bodyPr vert) column layout', () => {
   const layoutV = (b: TextBody, w = 200, h = 300) =>
     layoutText({ body: b, boxWidthPx: w, boxHeightPx: h, metrics: m, vp })
 
+  it('shrinks vertical text when the wrapped columns exceed the resized frame', () => {
+    const layout = layoutV(body({
+      vert: 'eaVert', autofit: 'shrink', insets: { l: 0, t: 0, r: 0, b: 0 },
+      paragraphs: [{ runs: [{ text: '竖排文字自适应新边框大小', fontSize: 24 }] }],
+    }), 65, 70)
+    expect(layout.fontScale).toBeLessThan(1)
+    expect(layout.lines.every(line => line.height <= 70)).toBe(true)
+    expect(layout.lines.flatMap(line => line.runs).every(run => run.x >= 0)).toBe(true)
+  })
+
   it('eaVert: two CJK paragraphs → two columns, right-to-left, chars flow downward within a column, all inside the box', () => {
     const layout = layoutV(
       body({

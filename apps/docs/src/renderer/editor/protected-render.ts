@@ -520,6 +520,7 @@ export function textboxBoxStyle(box: TextboxDisplay): string {
     !geomCss && box.borderColor && box.borderDash ? `border-style:${box.borderDash}` : '',
     fillImage,
     floatPos,
+    box.verticalAlign ? `display:flex;flex-direction:column;justify-content:${box.verticalAlign === 'center' ? 'center' : box.verticalAlign === 'bottom' ? 'flex-end' : 'flex-start'}` : '',
     box.widthPx ? `width:${box.widthPx}px` : '',
     // Word clips fixed-height (noAutofit) boxes instead of growing them
     box.heightPx ? `height:${box.heightPx}px` : '',
@@ -601,6 +602,7 @@ function runSpansWithPads(runs: Run[], autoSpace?: boolean): DomSpec[] {
 export function renderTextboxSpec(box: TextboxDisplay): DomSpec {
   const style = textboxBoxStyle(box)
   const boxAttrs: Record<string, string> = { class: 'doc-textbox' }
+  if (box.wordArtId) boxAttrs.class += ' doc-wordart'
   if (style) boxAttrs.style = style
 
   const paras: DomSpec[] = box.paras.map((para) => {

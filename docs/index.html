@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="ZenOffice v0.6.109 — 修复 Word 混合分栏和旧公式显示；先选风格与用途，支持携公式图片与上下文向 AI 提问。支持 Apple Silicon、Intel Mac、Windows 与 Linux。"
+      content="ZenOffice v0.6.110 — 新增 Word 保真阅读与 AI 分页检查。支持 Apple Silicon、Intel Mac、Windows 与 Linux。"
     />
     <meta name="theme-color" content="#071417" />
     <link rel="icon" type="image/svg+xml" href="zenoffice-mark.svg" />
@@ -1650,14 +1650,14 @@
       <nav>
         <div class="wordmark"><img class="mark" src="zenoffice-mark.svg" alt="" /> ZenOffice</div>
         <div class="nav-actions">
-          <a class="nav-link" href="#whats-new">v0.6.109 文档转 PPT</a>
+          <a class="nav-link" href="#whats-new">v0.6.110 Word 保真阅读</a>
           <a class="nav-link" href="#manual">用户手册 · Manual</a>
           <a class="nav-link" href="https://github.com/bennix/GenZenMuxAIOffice"
             >Source on GitHub ↗</a
           >
           <a
             class="nav-link nav-download"
-            href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.109/ZenOfficeSetup-0.6.109-x64.exe"
+            href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.110/ZenOfficeSetup-0.6.110-x64.exe"
             >Windows 下载 ↓</a
           >
         </div>
@@ -1679,31 +1679,31 @@
             <div class="downloads">
               <a
                 class="download"
-                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.109/ZenOffice-0.6.109-arm64.dmg"
+                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.110/ZenOffice-0.6.110-arm64.dmg"
               >
                 下载 macOS DMG <b>↓</b>
               </a>
               <a
                 class="download"
-                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.109/ZenOfficeSetup-0.6.109-x64.exe"
+                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.110/ZenOfficeSetup-0.6.110-x64.exe"
               >
                 下载 Windows x64 <b>↓</b>
               </a>
               <a
                 class="download"
-                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.109/zenoffice-0.6.109.x86_64.rpm"
+                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.110/zenoffice-0.6.110.x86_64.rpm"
               >
                 下载 Linux RPM <b>↓</b>
               </a>
               <a
                 class="download"
-                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.109/zenoffice_0.6.109_amd64.deb"
+                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.110/zenoffice_0.6.110_amd64.deb"
               >
                 下载 Ubuntu DEB <b>↓</b>
               </a>
               <a
                 class="download"
-                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.109/ZenOffice-0.6.109.AppImage"
+                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.110/ZenOffice-0.6.110.AppImage"
               >
                 下载 Linux AppImage <b>↓</b>
               </a>
@@ -1717,35 +1717,21 @@
           </div>
         </section>
 
-        <section class="release-spotlight" id="whats-new" aria-label="v0.6.109 文档转 PPT">
-          <div class="section-kicker">v0.6.109 · Document to editable slides</div>
-          <h2>把文稿，变成演示。</h2>
-          <p>
-            Word 与 Markdown 新增“转 PPT”入口。选择样式、演示用途和页数，审阅 AI 大纲后生成可编辑演示文稿，并直接在 Slides 中打开。
-          </p>
+        <section class="release-spotlight" id="whats-new" aria-label="Word 保真阅读">
+          <div class="section-kicker">v0.6.110 · Word</div>
+          <h2>按页阅读，核对改稿后的分页。</h2>
+          <p>桌面和 iPad 的 Word 现已接入 F-Office 排版引擎。打开 DOCX 即可按页阅读，点击「编辑文档」修改，再到「视图 → 阅读视图」查看未保存的修改。</p>
           <div class="release-steps">
-            <article>
-              <span>01</span>
-              <h3>先选风格与用途</h3>
-              <p>五种样式预览，支持汇报、发布、培训与评审场景；选择目标页数，默认使用大字号。</p>
-            </article>
-            <article>
-              <span>02</span>
-              <h3>审阅大纲再生成</h3>
-              <p>AI 基于当前文稿规划标题与要点，可编辑大纲、删除页面，确认后再生成 PPTX。</p>
-            </article>
-            <article>
-              <span>03</span>
-              <h3>继续编辑与展示</h3>
-              <p>生成的 PPTX 自动在 Slides 打开。提高导出字号下限，改善编号圆点与标签文字的居中显示。</p>
-            </article>
+            <article><h3>离线排版</h3><p>内置中西文字体，支持按节处理纸张和多页文稿。遇到近似字体或版式时，阅读视图会提示。</p></article>
+            <article><h3>AI 检查分页</h3><p>询问某一页的文字，或让 AI 在修改前后比较文字位置和受影响的页码。</p></article>
+            <article><h3>在 iPad 上阅读</h3><p>横屏阅读、切换编辑，并在同一份文稿中继续工作。</p><a href="https://bennix.github.io/ZenOfficeoiPad/">查看 iPad 版与安装指南</a></article>
           </div>
         </section>
 
         <section class="platforms" id="downloads" aria-label="平台下载">
           <div class="platforms-head">
             <h2>选择你的平台。</h2>
-            <div class="release-version">LATEST · v0.6.109</div>
+            <div class="release-version">LATEST · v0.6.110</div>
           </div>
           <div class="platform-grid">
             <article class="platform-card">
@@ -1763,8 +1749,8 @@
               </p>
               <a
                 class="download"
-                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.109/ZenOffice-0.6.109-arm64.dmg"
-                >下载 macOS v0.6.109 <b>↓</b></a
+                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.110/ZenOffice-0.6.110-arm64.dmg"
+                >下载 macOS v0.6.110 <b>↓</b></a
               >
             </article>
             <article class="platform-card">
@@ -1773,8 +1759,8 @@
               <p>适用于 Intel Mac，与 Apple Silicon 版使用相同版本的功能和文件格式。</p>
               <a
                 class="download"
-                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.109/ZenOffice-0.6.109.dmg"
-                >下载 Intel Mac v0.6.109 <b>↓</b></a
+                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.110/ZenOffice-0.6.110.dmg"
+                >下载 Intel Mac v0.6.110 <b>↓</b></a
               >
             </article>
             <article class="platform-card">
@@ -1785,8 +1771,8 @@
               </p>
               <a
                 class="download"
-                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.109/ZenOfficeSetup-0.6.109-x64.exe"
-                >下载 Windows v0.6.109 <b>↓</b></a
+                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.110/ZenOfficeSetup-0.6.110-x64.exe"
+                >下载 Windows v0.6.110 <b>↓</b></a
               >
             </article>
             <article class="platform-card">
@@ -1798,8 +1784,8 @@
               </p>
               <a
                 class="download"
-                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.109/zenoffice-0.6.109.x86_64.rpm"
-                >下载 Linux RPM v0.6.109 <b>↓</b></a
+                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.110/zenoffice-0.6.110.x86_64.rpm"
+                >下载 Linux RPM v0.6.110 <b>↓</b></a
               >
             </article>
             <article class="platform-card">
@@ -1811,8 +1797,8 @@
               </p>
               <a
                 class="download"
-                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.109/zenoffice_0.6.109_amd64.deb"
-                >下载 Ubuntu v0.6.109 <b>↓</b></a
+                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.110/zenoffice_0.6.110_amd64.deb"
+                >下载 Ubuntu v0.6.110 <b>↓</b></a
               >
             </article>
             <article class="platform-card">
@@ -1823,8 +1809,8 @@
               </p>
               <a
                 class="download"
-                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.109/ZenOffice-0.6.109.AppImage"
-                >下载 AppImage v0.6.109 <b>↓</b></a
+                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.110/ZenOffice-0.6.110.AppImage"
+                >下载 AppImage v0.6.110 <b>↓</b></a
               >
             </article>
           </div>

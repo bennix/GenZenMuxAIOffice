@@ -82,6 +82,7 @@ describe('native editable tables', () => {
         type: 'docTextStyle',
         attrs: {
           color: '1F4E78',
+          textOutline: null,
           eaSlotEmpty: null,
           sizeHalfPoints: null,
           font: 'Calibri',

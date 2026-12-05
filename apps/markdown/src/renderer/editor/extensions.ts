@@ -33,7 +33,15 @@ export function buildExtensions(options: BuildExtensionsOptions): AnyExtension[]
     }),
     CodeBlock.extend({
       addNodeView() {
-        return ReactNodeViewRenderer(CodeBlockView)
+        return ReactNodeViewRenderer(CodeBlockView, {
+          ignoreMutation: ({ mutation }) => {
+            if (mutation.type === 'selection') return false
+            const element = mutation.target.nodeType === 1
+              ? mutation.target as Element : mutation.target.parentElement
+            // Only source edits belong to the document. SVG and toolbar DOM are React-owned.
+            return !element?.closest('[data-node-view-content-react]')
+          },
+        })
       },
     }),
     // 4-space nesting: the default 2 spaces is below the content column of

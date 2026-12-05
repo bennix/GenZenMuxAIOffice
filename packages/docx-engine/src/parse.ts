@@ -653,6 +653,27 @@ async function buildBlock(
     xml.includes('<mc:Fallback') ? xml.replace(/<mc:Fallback>[\s\S]*?<\/mc:Fallback>/g, '') : xml,
   )
 
+  // Native flat Word drawing groups. Retain the full XML for round-trip and
+  // obtain each child's local geometry rather than repeating the outer extent.
+  const group = /<wpg:wgp\b[^>]*>([\s\S]*?)<\/wpg:wgp>/.exec(detect)
+  if (group && !group[1]!.includes('<wpg:grpSp>') && !group[1]!.includes('<pic:pic')) {
+    const boxes: TextboxDisplay[] = []
+    const members = group[1]!.match(/<wps:wsp\b[\s\S]*?<\/wps:wsp>/g) ?? []
+    for (const member of members) {
+      const off = /<a:off x="(-?\d+)" y="(-?\d+)"/.exec(member)
+      const ext = /<a:ext cx="(\d+)" cy="(\d+)"/.exec(member)
+      if (!off || !ext) break
+      const memberXml = '<w:drawing><wp:inline>'+member+'</wp:inline></w:drawing>'
+      const box = extractTextboxes(memberXml, ctx, {shapes:true,groupMember:true})[0]
+      if (!box) break
+      boxes.push({...box,floating:true,offsetXEmu:Number(off[1]),offsetYEmu:Number(off[2]),
+        widthPx:Number(ext[1])/EMU_PER_PX,heightPx:Number(ext[2])/EMU_PER_PX})
+    }
+    if (boxes.length && boxes.length === members.length) return {
+      ...base,type:'passthrough',label:'组合形状',shapeGroup:true,textboxes:boxes,...imageMeta(detect),
+    }
+  }
+
   // Paragraph: certain constructs are protected as whole passthrough blocks.
   // Regenerating them would silently drop structure (section breaks, fields,
   // footnote anchors...), which is exactly the kind of damage patch-save exists
@@ -1616,6 +1637,7 @@ function gradFillApproxHex(spPr: XNode, theme?: ThemeColors | null): string | un
 }
 
 interface ExtractTextboxOpts {
+  groupMember?: boolean
   /** include textless preset shapes (stars, block arrows…) as display boxes */
   shapes?: boolean
   /** include picture-only drawings (pic:pic without a shape) as picture boxes */
@@ -1657,7 +1679,7 @@ function extractTextboxes(
       if (hasLineShapes) return lineBoxOf(shape)
       // textless preset shape (star/arrow/…): visible geometry, no text body.
       // rect/line presets stay on their existing paths (thin rules, connectors)
-      if (!opts?.shapes || !prstOf || prstOf === 'rect' || LINE_PRSTS.has(prstOf)) return null
+      if (!opts?.groupMember && (!opts?.shapes || !prstOf || prstOf === 'rect' || LINE_PRSTS.has(prstOf))) return null
     }
     const box: TextboxDisplay = { paras: [] }
     if (spPr) {
@@ -1727,6 +1749,9 @@ function extractTextboxes(
     const bodyPr = findChild(shape, 'wps:bodyPr')
     if (bodyPr) {
       const attrs = attrsOf(bodyPr)
+      if (attrs.anchor === 'ctr') box.verticalAlign = 'center'
+      else if (attrs.anchor === 'b') box.verticalAlign = 'bottom'
+      else if (attrs.anchor === 't') box.verticalAlign = 'top'
       const inset = (name: string): number | undefined => {
         const emu = parseInt(attrs[name] ?? '', 10)
         return Number.isFinite(emu) && emu >= 0
@@ -1745,11 +1770,11 @@ function extractTextboxes(
     if (contents.some(txbxHasStructuredContent)) box.readOnly = true
     if (contents.length === 0) {
       // textless preset shape: keep it if the geometry has any visible ink
-      if (!box.fill && !box.borderColor && !box.fillImageDataUrl) return null
-      box.readOnly = true
+      if (!opts?.groupMember && !box.fill && !box.borderColor && !box.fillImageDataUrl) return null
+      box.readOnly = !prstOf || LINE_PRSTS.has(prstOf)
       return box
     }
-    return box.paras.some((p) => p.runs.length > 0) ? box : null
+    return opts?.groupMember || (prstOf && spPr && !(findChild(spPr, 'a:noFill') && findChild(findChild(spPr, 'a:ln') ?? {}, 'a:noFill'))) || box.paras.some((p) => p.runs.length > 0) ? box : null
   }
 
   const applyAnchor = (box: TextboxDisplay, meta: DrawingAnchorMeta): void => {
@@ -1772,6 +1797,9 @@ function extractTextboxes(
     for (const shape of wspShapes) {
       const box = buildWpsBox(shape)
       if (box) {
+        if (wspShapes.length === 1 && /<wp:docPr\b[^>]*\bname="WordArt \d+"/.test(frag)) {
+          box.wordArtId = 'ooxml-wordart'
+        }
         applyAnchor(box, meta)
         out.push(box)
       }
@@ -3484,6 +3512,7 @@ type ImageMeta = Pick<
   | 'imageHeightPx'
   | 'imageAlign'
   | 'imageWrap'
+  | 'imageLayer'
   | 'imageOffsetXEmu'
   | 'imageOffsetYEmu'
   | 'imagePosH'
@@ -3561,6 +3590,8 @@ function imageMeta(xml: string): ImageMeta {
   }
   const anchor = /<wp:anchor[^>]*>/.exec(xml)?.[0]
   if (anchor) {
+    const layer = /\brelativeHeight="(\d+)"/.exec(anchor)
+    if (layer) meta.imageLayer = Number(layer[1])
     if (/behindDoc="1"/.test(anchor)) meta.imageWrap = 'behind'
     else if (/<wp:wrapTopAndBottom/.test(xml)) meta.imageWrap = 'topBottom'
     else if (/<wp:wrap(Square|Tight|Through)/.test(xml)) {

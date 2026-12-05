@@ -677,6 +677,8 @@ export type ImageWrap =
 
 /** A new image to embed at save time (becomes word/media/... + relationship). */
 export interface NewImage {
+  posOffset?: { x: number; y: number }
+  imageLayer?: number
   /** raw image bytes, base64 encoded */
   base64: string
   mime: 'image/png' | 'image/jpeg' | 'image/gif'
@@ -698,6 +700,7 @@ export interface NewImage {
 export type BlockType = 'paragraph' | 'heading' | 'listItem' | 'table' | 'image' | 'passthrough'
 
 export interface Block {
+  shapeGroup?: boolean
   /** stable id for editor bookkeeping */
   id: string
   type: BlockType
@@ -760,6 +763,7 @@ export interface Block {
    * drag. Absent when the image uses named alignment (left/center/right) or
    * is inline.
    */
+  imageLayer?: number
   imageOffsetXEmu?: number
   imageOffsetYEmu?: number
   /** margin-relative wp:align of a floating image (Word position-gallery presets) */
@@ -842,6 +846,7 @@ export interface TextboxParaDisplay extends ParaFormat {
  * original XML via patchTextboxParas; everything else saves byte-identical.
  */
 export interface TextboxDisplay {
+  verticalAlign?: 'top' | 'center' | 'bottom'
   /** hex without '#' */
   fill?: string
   /** hex without '#' */

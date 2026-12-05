@@ -21,6 +21,8 @@ describe('image text wrap (wp:anchor)', () => {
     const doc = await parseDocx(bytes)
     expect(doc.blocks[0].type).toBe('image')
     expect(doc.blocks[0].imageWrap).toBe('square-right')
+    expect(doc.blocks[0].imageLayer).toBe(1)
+    expect(applyImageWrap(ANCHOR_SQUARE_RIGHT_XML, 'behind')).toContain('relativeHeight="1"')
   })
 
   it('parses behind / topAndBottom / front variants', async () => {

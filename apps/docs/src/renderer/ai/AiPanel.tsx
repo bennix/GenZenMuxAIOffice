@@ -266,6 +266,7 @@ function SentAttachments({
 export const AI_REVISION_AUTHOR = 'AI Assistant'
 
 interface AiPanelProps {
+  layoutSnapshot?: () => Promise<Uint8Array | null>
   editor: Editor
   blocks: Block[]
   settings: AiSettings
@@ -286,6 +287,7 @@ interface AiPanelProps {
 }
 
 export function AiPanel({
+  layoutSnapshot,
   editor,
   blocks,
   settings,
@@ -574,6 +576,7 @@ export function AiPanel({
           () => editorRef.current,
           numIds,
           () => (trackChangesRef.current ? { author: AI_REVISION_AUTHOR } : undefined),
+          layoutSnapshot,
         ),
         createFilesSkill(availableAttachments),
       ]),

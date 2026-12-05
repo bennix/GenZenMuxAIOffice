@@ -1,5 +1,5 @@
 import { hasMixedSectionFlow } from './section-flow'
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { CSSProperties, MouseEvent as ReactMouseEvent } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import type { Editor } from '@tiptap/core'
@@ -90,6 +90,7 @@ import { ToastHost } from './components/toast'
 import {
   LinkInsertModal,
   insertImageFromDataUrl,
+  insertImageFiles,
   insertImageViaDialog,
   insertPageBreakAt,
   insertTableAt,
@@ -139,6 +140,7 @@ import {
   type PendingNumbering,
 } from './doc-state'
 import {
+  buildDocBytes,
   exportPdf as exportPdfImpl,
   loadFile as loadFileImpl,
   newFile as newFileImpl,
@@ -146,6 +148,8 @@ import {
   writeRecoveryCopy as writeRecoveryCopyImpl,
   type FileActionContext,
 } from './file-actions'
+
+
 import {
   allocateListNumId as allocateListNumIdImpl,
   continueNumbering as continueNumberingImpl,
@@ -173,6 +177,8 @@ import {
   type ProtectModalState,
   type ReviewContext,
 } from './review-actions'
+
+const WordLayoutReader = lazy(() => import('./components/WordLayoutReader'))
 
 const _IS_MAC = navigator.platform.toLowerCase().includes('mac')
 
@@ -587,6 +593,12 @@ export function App() {
         const data = event.clipboardData
         if (!data) return false
         const html = data.getData('text/html')
+        const text = data.getData('text/plain')
+        const files = [...data.files].filter(file=>file.type.startsWith('image/'))
+        if (files.length && !text.trim() && editorRef.current) {
+          void insertImageFiles(editorRef.current,files)
+          return true
+        }
         // pasting block HTML onto an empty paragraph: replace wholesale (ProseMirror's default
         // first-block merge would demote headings to body text; Word keeps the source block format on empty paragraphs)
         const { $from, empty: selEmpty } = view.state.selection
@@ -609,21 +621,6 @@ export function App() {
           } catch {
             /* fall back to default paste on parse failure */
           }
-        }
-        const imageFile = [...data.items]
-          .find((item) => item.type.startsWith('image/'))
-          ?.getAsFile()
-        const text = data.getData('text/plain')
-        if (imageFile && !text.trim()) {
-          const reader = new FileReader()
-          reader.onload = () => {
-            const ed = editorRef.current
-            if (ed && typeof reader.result === 'string') {
-              void insertImageFromDataUrl(ed, reader.result, 'Image (pasted)')
-            }
-          }
-          reader.readAsDataURL(imageFile)
-          return true
         }
         // text/plain-only Markdown (code blocks, terminals, .md files, LLM
         // output): convert and insert as formatted content instead of literal
@@ -670,28 +667,19 @@ export function App() {
       // protected-image model as Paste and Insert → Picture so DOCX save/export stays consistent.
       handleDrop: (view, event, _slice, moved) => {
         if (moved) return false
-        const imageFile = [...(event.dataTransfer?.files ?? [])].find((file) =>
-          /^image\/(png|jpeg|gif)$/.test(file.type),
-        )
-        if (!imageFile) return false
-        const pos =
-          view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ??
-          view.state.selection.from
-        const reader = new FileReader()
-        reader.onload = () => {
-          const ed = editorRef.current
-          if (ed && typeof reader.result === 'string') {
-            ed.chain().focus().setTextSelection(pos).run()
-            void insertImageFromDataUrl(ed, reader.result, `Image (${imageFile.name})`)
-          }
-        }
-        reader.readAsDataURL(imageFile)
+        const files = [...(event.dataTransfer?.files ?? [])].filter(file=>file.type.startsWith('image/'))
+        const ed = editorRef.current
+        if (!files.length || !ed) return false
+        const pos = view.posAtCoords({left:event.clientX,top:event.clientY})?.pos
+        void insertImageFiles(ed,files,pos)
         return true
       },
     },
     onSelectionUpdate: () => forceRender(),
     // typing in the main document takes ribbon routing back from any textbox
-    onFocus: () => setActiveSubEditor(null),
+    onFocus: ({ event }) => {
+      if (!(event.target instanceof Element && event.target.closest('.doc-textbox-editor'))) setActiveSubEditor(null)
+    },
     onUpdate: () => {
       dirtyRef.current = true
       forceRender()
@@ -841,6 +829,7 @@ export function App() {
     setRecent,
     setShowAi,
     setDoc,
+    onDocumentOpened: setReadMode,
     setAiPanelKey,
     setDocCss,
     setShowPagePreview,
@@ -2394,6 +2383,13 @@ export function App() {
   const anyDirtyRef = useRef(false)
   const hasUnsavedChanges = isDocDirty(fileCtxRef.current)
   anyDirtyRef.current = hasUnsavedChanges
+  const layoutSnapshot = useCallback(async () => {
+    window.dispatchEvent(new Event('ai-docs-commit-tables'))
+    const ctx = fileCtxRef.current
+    if (!ctx.doc) return null
+    return anyDirtyRef.current || dirtyRef.current ? buildDocBytes(ctx) : ctx.doc.parsed.internal.originalBytes
+  }, [doc])
+
 
   // close guard: the main process queries dirty state before closing a tab/window; choosing "Save" runs a full save and reports back
   useEffect(() => {
@@ -3063,6 +3059,7 @@ export function App() {
             {/* always mounted: collapse must not drop state or in-flight runs */}
             <AiPanel
               key={aiPanelKey}
+              layoutSnapshot={layoutSnapshot}
               editor={editor}
               blocks={doc.parsed.blocks}
               settings={settings}
@@ -3083,7 +3080,10 @@ export function App() {
             {doc && showFind && <FindPanel editor={editor} onClose={() => setShowFind(false)} />}
             {doc && showNav && <NavPane editor={editor} doc={editor.state.doc} />}
             <div className="editor-area">
-              <main className="editor-scroll">
+              {doc && readMode && <Suspense fallback={<p>正在加载排版引擎…</p>}>
+                <WordLayoutReader snapshot={layoutSnapshot} />
+              </Suspense>}
+              <main className={`editor-scroll ${readMode ? 'word-layout-hidden' : ''}`}>
                 {doc && mixedSectionFlow && (
                   <div className="section-flow-notice" role="status">
                     {lang === 'zh' || lang === 'zh-TW'
@@ -3295,7 +3295,7 @@ export function App() {
             </div>
             {readMode && (
               <button className="read-exit" onClick={() => setReadMode(false)}>
-                {t('appExitReadMode')}
+                {!isProtected ? (lang.startsWith('zh') ? '编辑文档' : 'Edit document') : t('appExitReadMode')}
               </button>
             )}
             {doc && showComments && (

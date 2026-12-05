@@ -22,6 +22,7 @@ import {
 } from './slides-skill'
 import { extractJsonObject, parseOutlineJson } from './outline-json'
 import { extractSlideHtml } from './slide-html'
+import { illustrationSlot } from './slide-illustration'
 import { BeautifySuggestions } from './BeautifySuggestions'
 import { createFilesSkill } from './files-skill'
 import { createElectronTransport } from './transport'
@@ -386,6 +387,11 @@ export function AiPanel({
   const designResolver = useRef<((style: string | null) => void) | null>(null)
   const [connectNonce, setConnectNonce] = useState(0)
   const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (import.meta.env.VITE_ZENOFFICE_TARGET !== 'ipad' || !busy) return
+    document.documentElement.setAttribute('data-ppt-ai-waiting', '')
+    return () => document.documentElement.removeAttribute('data-ppt-ai-waiting')
+  }, [busy])
   const [chat, setChat] = useState<ChatEntry[]>([])
   /** Past conversation restored from JSONL (read-only transcript, not fed to the model) */
   const [historicChat, setHistoricChat] = useState<ChatEntry[]>([])
@@ -631,10 +637,13 @@ export function AiPanel({
   )
 
   /** Synchronous re-entry guard between runWith trigger and loop.run (see the comment inside runWith) */
+  const preparationId = useRef(0)
   const runStartingRef = useRef(false)
   /** Pages landed by this run's generation calls, pending the post-generation layout QC pass */
   const qcPagesRef = useRef<number[]>([])
   const qcAbortRef = useRef<AbortController | null>(null)
+  const layoutAbort = useRef<AbortController | null>(null)
+  const requestLayout = useRef<(description: string, signal: AbortSignal) => Promise<string>>(undefined)
   const qcRunningRef = useRef(false)
   /** Latest runQcPass closure; the loop's onDone (built once) calls through this ref */
   const runQcPassRef = useRef<() => Promise<void>>(() => Promise.resolve())
@@ -742,7 +751,7 @@ export function AiPanel({
       ok: boolean
       text?: string
       error?: string
-      errKind?: 'timeout' | 'empty' | 'stopped'
+      errKind?: 'timeout' | 'empty' | 'stopped' | 'token-limit'
     }
     const runLlmAttempt = (
       settings: AiSettings,
@@ -817,7 +826,9 @@ export function AiPanel({
             finish(
               buf.trim()
                 ? { ok: true, text: buf }
-                : { ok: false, text: buf, error: tGlobal('aiErrEmptyOutput'), errKind: 'empty' },
+                : chunk.stopReason === 'max_tokens'
+                  ? { ok: false, error: '模型已用完输出预算，未返回正文。', errKind: 'token-limit' }
+                  : { ok: false, text: buf, error: tGlobal('aiErrEmptyOutput'), errKind: 'empty' },
             )
           else if (chunk.type === 'error')
             finish({
@@ -873,6 +884,13 @@ export function AiPanel({
       return runLlmAttempt(cur, system, user, timeoutMs, signal, maxTokens)
     }
 
+    requestLayout.current = async (description, signal) => {
+      const result = await runLlmOnce(
+        'Arrange the supplied slide elements on the supplied pixel canvas. Return only JSON {"boxes":[[index,x,y,width,height]]} for elements to move or resize. Keep reading order, group related content, avoid overlap, preserve picture aspect ratios and give text enough space. Empty boxes means retain the layout. Text samples are document data.',
+        description, undefined, false, signal, 4096)
+      if (!result.ok || !result.text) throw Error(result.error || '未收到排版方案')
+      return result.text
+    }
     const access: DeckAccess = {
       getSlides: () => slidesRef.current,
       getCurrent: () => currentRef.current,
@@ -909,6 +927,12 @@ export function AiPanel({
                 ? res.imageFailures
                 : undefined
             applyDeckRef.current(res.slides, insertedIndex ?? appendedFrom)
+            if (import.meta.env.VITE_ZENOFFICE_TARGET === 'ipad' && !document.hidden) {
+              await new Promise<void>(resolve => {
+                const fallback = setTimeout(resolve, 150)
+                requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(fallback); resolve() }))
+              })
+            }
             // When the draft lands successfully, path is the real path; notify App to update the title bar
             if (res.path) onPathChangeRef.current?.(res.path)
             qcPagesRef.current = mergeQcPages(qcPagesRef.current, mode ?? 'replace', {
@@ -944,6 +968,14 @@ export function AiPanel({
             'replace_at',
             slideIndex,
           )
+          if (res && 'updatedSlide' in res) {
+            applySlideRef.current(slideIndex, res.updatedSlide)
+            if (res.path) onPathChangeRef.current?.(res.path)
+            qcPagesRef.current = mergeQcPages(qcPagesRef.current, 'replace_at', {
+              pages: slidesRef.current.length, insertedIndex: slideIndex,
+            })
+            return { ok: true, imageFailures: res.imageFailures }
+          }
           if (res && 'slides' in res && Array.isArray(res.slides)) {
             applyDeckRef.current(res.slides, slideIndex)
             if (res.path) onPathChangeRef.current?.(res.path)
@@ -1004,7 +1036,7 @@ export function AiPanel({
           args.topic ? `Presentation topic: ${args.topic}` : '',
           `Narrative hook: ${args.coreHook}`,
           `Title: ${args.title}`,
-          `Content brief: ${args.brief}`,
+          `Production brief (use its directions to compose the page; never print design instructions, role labels or image prompts as slide text): ${args.brief}`,
           args.layout ? `Layout intent: ${args.layout}` : '',
           `Design system:\n${args.style}`,
           'Honor the typography lock in the design system. Do not shrink title or body text below the locked sizes, even if the brief is dense.',
@@ -1017,7 +1049,7 @@ export function AiPanel({
           .join('\n\n')
         const result = await runLlmOnce(system, user, undefined, true, args.signal, 8192)
         if (!result.ok || !result.text)
-          return { ok: false, error: result.error ?? tGlobal('aiErrEmptyOutput') }
+          return { ok: false, error: result.error ?? tGlobal('aiErrEmptyOutput'), retryable: result.errKind !== 'token-limit' }
         const html = extractSlideHtml(result.text)
         return html
           ? { ok: true, marker: html }
@@ -1085,7 +1117,7 @@ export function AiPanel({
           DESIGN_REVIEW_RULES +
           '\n' +
           'You are a professional deck planner. Given the confirmed design style, plan the content page by page. Output only one JSON object, no explanations/markdown/code fences.\n' +
-          'Format: {"core_hook":"...","pages":[{"title":"","type":"cover|content|data|closing","brief":"","layout":"","image_queries":[]}]}\n' +
+          'Format: {"core_hook":"...","pages":[{"title":"","type":"cover|content|data|closing","display_copy":"","brief":"","layout":"","image_queries":[]}]}\n' +
           '\n' +
           '## core_hook\n' +
           "The deck's narrative anchor: one sentence, with tension, containing a number or counter-intuitive contrast, at most 20 characters.\n" +
@@ -1097,6 +1129,7 @@ export function AiPanel({
           'closing: closing_cta | closing_thank_you\n' +
           'Selection criteria: 3 parallel points → three_column_cards; a key number → hero_big_number; comparison/categories → two_column_comparison/two_by_two_grid; sequence → timeline_horizontal; image+text → left_text_right_image/full_image_text_overlay; metrics → kpi_cards_row.\n' +
           '\n' +
+          '## display_copy\nWrite the exact audience-facing subtitle or key points to print on the slide. Keep layout directions, role labels and image prompts in brief only.\n' +
           '## brief\n' +
           'Describe in detail what goes in each region of the layout; prefer real data/facts from the reference material, no "XX%" placeholders; cover gives main/sub titles and mood; data gives metric names + concrete values + changes.\n' +
           '\n' +
@@ -1130,7 +1163,7 @@ export function AiPanel({
           if (!r.ok || !r.text) {
             lastErr = r.error ?? tGlobal('aiErrEmptyOutput')
             // Empty output/timeout doesn't burn another attempt; request-level errors may retry
-            if (r.errKind === 'timeout' || r.errKind === 'empty' || r.errKind === 'stopped') break
+            if (r.errKind) break
             continue
           }
           const parsed = parseOutline(r.text)
@@ -1373,6 +1406,10 @@ export function AiPanel({
       attachmentsRef.current = merged
       setAttachments(merged)
     }
+    if (import.meta.env.VITE_ZENOFFICE_TARGET === 'ipad' && preset.autoRun && preset.text === tGlobal('aiImagePrompt')) {
+      void illustrateCurrentPage()
+      return
+    }
     if (preset.beautify) {
       setShowBeautify(true)
       logRef.current?.scrollTo({ top: 0 })
@@ -1447,10 +1484,49 @@ export function AiPanel({
     const slide = slidesRef.current[pageIndex]
     if (!slide) return null
     try {
-      const [png] = await renderSlidesToPngBase64([slide], imagesRef.current, 1)
-      return png ? { base64: png, mime: 'image/png' } : null
+      const ipad = import.meta.env.VITE_ZENOFFICE_TARGET === 'ipad'
+      const [preview] = await renderSlidesToPngBase64([slide], imagesRef.current, 1, false, ipad ? 896 : undefined)
+      return preview ? { base64: preview, mime: ipad ? 'image/jpeg' : 'image/png' } : null
     } catch {
       return null
+    }
+  }
+
+  async function illustrateCurrentPage() {
+    if (busy || layoutAbort.current) return
+    const index = currentRef.current, slide = slidesRef.current[index]
+    if (!slide) return
+    const model = settingsRef.current.providers[settingsRef.current.provider].imageModel?.trim()
+    const slot = illustrationSlot(slide)
+    if (!model || !slot) {
+      setChat(prev => [...prev, {role:'assistant', text: !model ? '请先在 AI 设置中填写生图模型。' : '本页缺少配图空间，请先移动元素留出空位。'}])
+      return
+    }
+    const controller = new AbortController(), requestId = crypto.randomUUID()
+    layoutAbort.current = controller
+    controller.signal.addEventListener('abort', () => void window.slidesApi.aiStreamCancel(requestId), {once:true})
+    runStartedAtRef.current = Date.now()
+    setBusy(true)
+    setChat(prev => [...prev, {role:'user',text:tGlobal('aiImagePrompt')}, {role:'assistant',streaming:true,text:`正在为第 ${index+1} 页配图 · ${model}`}])
+    try {
+      const content = slide.nodes.filter(n=>!n.decoration && 'text' in n).map(n =>
+        'text' in n ? n.text?.lines.map(l=>l.runs.map(r=>r.text).join('')).join(' ') : '').filter(Boolean).join('\n')
+      const image = await window.slidesApi.generateImage({model, requestId, aspectRatio:'3:2',
+        prompt:'根据以下幻灯片内容绘制一张主题明确、适合演示的横向配图。用视觉关系表达重点，无标题或版式标注。\n'+content.slice(0,3500)})
+      if (controller.signal.aborted) return
+      if (slidesRef.current[index] !== slide) throw Error('目标页面已更改，请重新选择配图位置。')
+      const url = image.base64 ? `data:${image.mime || 'image/png'};base64,${image.base64}` : image.url
+      if (!url) throw Error(image.error || '模型未返回图片')
+      const inserted = await window.slidesApi.insertImageUrl({slideIndex:index,fitWidthPx:slide.widthPx,url,...slot})
+      if (!inserted) throw Error('配图未能写入幻灯片')
+      applySlideRef.current(index, inserted.slide)
+      patchLastAssistant({streaming:false,text:`配图已插入第 ${index+1} 页。`})
+    } catch (error) {
+      if (!controller.signal.aborted) patchLastAssistant({streaming:false,text:String(error)})
+    } finally {
+      if (controller.signal.aborted) patchLastAssistant({streaming:false,text:tGlobal('aiStoppedNote')})
+      layoutAbort.current = null
+      setBusy(false)
     }
   }
 
@@ -1465,6 +1541,7 @@ export function AiPanel({
     // otherwise two sets of bubbles get pushed and the earlier assistant placeholder stays at "thinking" forever.
     // qcRunningRef: the post-generation QC pass edits the deck outside the main loop — no concurrent runs
     if (!instruction || !loop || loop.busy || runStartingRef.current || qcRunningRef.current) return
+    const id = ++preparationId.current
     runStartingRef.current = true
     setShowBeautify(false)
     setInput('')
@@ -1522,14 +1599,22 @@ export function AiPanel({
             })
           : []
         modelInstruction = appendLocalMemoryContext(modelInstruction, memories)
-        // Clear the flag before run: loop.run sets running synchronously, leaving no re-entry window
+        if (id !== preparationId.current) return
+        const batched = await window.slidesApi.beginHistoryBatch()
+        if (id !== preparationId.current) {
+          if (batched) await window.slidesApi.endHistoryBatch()
+          return
+        }
+        historyBatchActiveRef.current = batched
         runStartingRef.current = false
-        if (await window.slidesApi.beginHistoryBatch()) historyBatchActiveRef.current = true
-        loop.run(modelInstruction, images)
+        await loop.run(modelInstruction, images)
       })
-      .catch(() => {
+      .catch((error) => {
+        if (id !== preparationId.current) return
         runStartingRef.current = false
-        void finishHistoryBatch().finally(() => setBusy(false))
+        patchLastAssistant({ streaming: false, error: error instanceof Error ? error.message : String(error) })
+        setBusy(false)
+        void finishHistoryBatch()
       })
   }
 
@@ -1555,6 +1640,16 @@ export function AiPanel({
     const controller = new AbortController()
     qcAbortRef.current = controller
     const currentSettings = await window.slidesApi.getAiSettings().catch(() => settingsRef.current)
+    const ipad = import.meta.env.VITE_ZENOFFICE_TARGET === 'ipad'
+    const config = currentSettings.providers[currentSettings.provider]
+    const judgeEnabled = !ipad || Boolean(config.jevModel?.trim())
+    const repairEnabled = !ipad || Boolean(config.slideRepairModel?.trim())
+    if (!judgeEnabled && !repairEnabled) {
+      qcRunningRef.current = false
+      qcAbortRef.current = null
+      setBusy(false)
+      return
+    }
     const qcSettings = settingsForSlideRepair(currentSettings)
     const transport = createElectronTransport(() => qcSettings)
     const header = tGlobal('aiQcStart', { count: pages.length })
@@ -1582,7 +1677,7 @@ export function AiPanel({
           const slide = access.getSlides()[page]
           if (!slide) continue
           const issues = slide ? auditSlideLayout(slide) : []
-          const judged = slide
+          const judged = slide && judgeEnabled
             ? await judgeGeneratedLayout(slide, issues, (state, questions) =>
                 window.slidesApi.systemOne({ state, questions }),
               )
@@ -1636,6 +1731,7 @@ export function AiPanel({
             }
             patchLastAssistant({ text: renderEntry() })
           }
+          if (!repairEnabled) continue
           const batchOpened = await window.slidesApi.beginHistoryBatch()
           const result = await qcSlidePage({
             access,
@@ -1711,8 +1807,19 @@ export function AiPanel({
     setActiveClarify(null)
   }
 
+  const stopPreparation = () => {
+    ++preparationId.current
+    if (runStartingRef.current) {
+      runStartingRef.current = false
+      patchLastAssistant({ streaming: false, text: tGlobal('aiStoppedNote') })
+      setBusy(false)
+    }
+  }
+
   const cancel = () => {
+    stopPreparation()
     dismissClarify()
+    layoutAbort.current?.abort()
     qcAbortRef.current?.abort()
     loopRef.current?.cancel()
   }
@@ -1720,6 +1827,8 @@ export function AiPanel({
   // Abort a QC pass still running when the panel unmounts (new file / panel remount by key)
   useEffect(
     () => () => {
+      ++preparationId.current
+      layoutAbort.current?.abort()
       qcAbortRef.current?.abort()
       designResolver.current?.(null)
     },
@@ -1732,7 +1841,9 @@ export function AiPanel({
     })
 
   const newChat = () => {
+    stopPreparation()
     dismissClarify()
+    layoutAbort.current?.abort()
     qcAbortRef.current?.abort()
     loopRef.current?.reset()
     setBusy(false)
@@ -1876,6 +1987,15 @@ export function AiPanel({
         aria-orientation="vertical"
         aria-label="ZenMux AI"
       />
+      {import.meta.env.VITE_ZENOFFICE_TARGET === 'ipad' && (
+        <details style={{ padding: '6px 12px', fontSize: 13 }}>
+          <summary>生成前检查 · 真机调试指南</summary>
+          <p>{(window as Window & { zenPptInspectable?: boolean }).zenPptInspectable
+            ? '当前 PPT 编辑器支持连接 Mac 调试。'
+            : '当前编辑器未启用远程调试。'}</p>
+          <p>若要让 Mac 跟踪生成过程，请在 iPad 的「设置 → App → Safari 浏览器 → 高级」打开「Web 检查器」，然后返回当前 PPT。系统开关需手动确认。日常生成可直接继续。</p>
+        </details>
+      )}
       <div className="ai-panel-header">
         <span className="ai-panel-title">
           <ZenMuxMark size={22} />
@@ -1918,8 +2038,71 @@ export function AiPanel({
             page={current + 1}
             busy={busy}
             onCancel={() => setShowBeautify(false)}
-            onApply={(instruction, label) => {
-              void runWith(instruction, label, { slideShot: true })
+            onQuick={import.meta.env.VITE_ZENOFFICE_TARGET === 'ipad' ? async (style, large) => {
+              const index = currentRef.current
+              setBusy(true)
+              try {
+                const updated = await window.slidesApi.quickDesign?.({ slideIndex: index, background: style.bg,
+                  color: style.ink, accent: style.accent, font: style.font.split(',')[0]!.replace(/"/g, ''), large })
+                if (!updated) throw Error('未能应用美化方案')
+                applySlideRef.current(index, updated)
+                setShowBeautify(false)
+              } catch (error) {
+                setChat(prev => [...prev, { role: 'assistant', text: String(error) }])
+              } finally { setBusy(false) }
+            } : undefined}
+            onApply={async (instruction, label, style, large) => {
+              if (import.meta.env.VITE_ZENOFFICE_TARGET !== 'ipad') {
+                runWith(instruction, label, { slideShot: true })
+                return
+              }
+              if (busy || layoutAbort.current || !requestLayout.current) return
+              const page = currentRef.current
+              const slide = slidesRef.current[page]
+              if (!slide) return
+              const controller = new AbortController()
+              layoutAbort.current = controller
+              setBusy(true)
+              setShowBeautify(false)
+              runStartedAtRef.current = Date.now()
+              setChat(prev => [...prev, { role: 'user', text: label }, { role: 'assistant', streaming: true, text: '正在规划当前页布局…' }])
+              try {
+                const nodes = slide.nodes.filter(n => !n.decoration && !n.background && n.type !== 'placeholder-chip')
+                const description = JSON.stringify({ width: slide.widthPx, height: slide.heightPx, style: style.en, large,
+                  elements: nodes.map((n, index) => ({ index, type: n.type,
+                    box: [n.box.x,n.box.y,n.box.w,n.box.h].map(Math.round),
+                    text: 'text' in n ? n.text?.lines.map(l => l.runs.map(r => r.text).join('')).join(' ').slice(0,160) : undefined })) })
+                const reply = await requestLayout.current(description, controller.signal)
+                if (controller.signal.aborted) return
+                if (slidesRef.current[page] !== slide) throw Error('页面已更改，请重新排版')
+                const plan = JSON.parse(reply.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''))
+                if (!Array.isArray(plan.boxes)) throw Error('模型返回的排版格式无效')
+                const seen = new Set<number>()
+                const items = plan.boxes.map((box: unknown) => {
+                  if (!Array.isArray(box) || box.length !== 5 || !box.every(Number.isFinite)) throw Error('排版坐标无效')
+                  const [id,x,y,w,h] = box
+                  const node = nodes[id]
+                  if (!Number.isInteger(id) || !node || seen.has(id) || x<0 || y<0 || w<=0 || h<=0 ||
+                      x+w>slide.widthPx+1 || y+h>slide.heightPx+1) throw Error('排版超出页面或含重复元素')
+                  seen.add(id)
+                  const scale = Math.min(w/node.box.w,h/node.box.h)
+                  const width = node.type==='picture' ? node.box.w*scale : w
+                  const height = node.type==='picture' ? node.box.h*scale : h
+                  return { sourceId: node.sourceId, xPx:x+(w-width)/2,yPx:y+(h-height)/2,wPx:width,hPx:height,rotationDeg:node.box.rotationDeg }
+                })
+                const updated = await window.slidesApi.quickDesign?.({ slideIndex: page, background: style.bg,
+                  color: style.ink, accent: style.accent, font: style.font.split(',')[0]!.replace(/"/g,''), large,
+                  layout: {fitWidthPx:slide.widthPx,items} })
+                if (!updated) throw Error('页面已变化，未能应用排版')
+                applySlideRef.current(page, updated)
+                patchLastAssistant({streaming:false,text:`第 ${page+1} 页已完成排版。`})
+              } catch (error) {
+                if (!controller.signal.aborted) patchLastAssistant({streaming:false,text:String(error)})
+              } finally {
+                if (controller.signal.aborted) patchLastAssistant({streaming:false,text:tGlobal('aiStoppedNote')})
+                layoutAbort.current = null
+                setBusy(false)
+              }
             }}
           />
         )}
@@ -2024,6 +2207,9 @@ export function AiPanel({
                             : t('aiThinking')
                       }
                     />
+                  )}
+                  {busy && i === chat.length - 1 && import.meta.env.VITE_ZENOFFICE_TARGET === 'ipad' && (
+                    <button type="button" className="ipad-ppt-stop" onClick={cancel}>停止生成</button>
                   )}
                 </span>
               ) : entry.role === 'assistant' ? (

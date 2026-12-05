@@ -24,6 +24,7 @@ export async function renderSlidesToPngBase64(
   images: Map<string, HTMLImageElement>,
   pixelRatio: number = EXPORT_PIXEL_RATIO,
   transparent = false,
+  previewWidth?: number,
 ): Promise<string[]> {
   // Offscreen container: mounted outside the body viewport (display:none would give the Konva canvas zero size, unusable)
   const container = document.createElement('div')
@@ -41,7 +42,7 @@ export async function renderSlidesToPngBase64(
             transparent={transparent}
             slide={slide}
             images={images}
-            width={slide.widthPx}
+            width={Math.min(previewWidth ?? slide.widthPx, slide.widthPx)}
             stageRef={(stage) => {
               captured = stage
             }}
@@ -52,8 +53,8 @@ export async function renderSlidesToPngBase64(
       const stage = captured as Konva.Stage
       // Wait one frame for Konva to finish batchDraw, then capture
       await new Promise((r) => requestAnimationFrame(r))
-      const dataUrl = stage.toDataURL({ mimeType: 'image/png', pixelRatio })
-      out.push(dataUrl.replace(/^data:image\/png;base64,/, ''))
+      const dataUrl = stage.toDataURL({ mimeType: previewWidth ? 'image/jpeg' : 'image/png', quality: 0.82, pixelRatio })
+      out.push(dataUrl.replace(/^data:image\/(?:png|jpeg);base64,/, ''))
     }
   } finally {
     root.unmount()

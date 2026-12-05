@@ -114,6 +114,13 @@ describe('textbox editing', () => {
     expect(out).toContain('<a:srgbClr val="F5F5F5"/>')
   })
 
+  it('writes the first label to a shape without a text body', async () => {
+    const source = TEXTBOX_PARAGRAPH.replace(/<wps:txbx>[\s\S]*?<\/wps:txbx>/, '<wps:bodyPr/>')
+    const labeled = patchTextboxParas(source, [[para({runs:[{text:'首个标签'}]})]])
+    const doc = await parseDocx(await buildDocx({bodyXml:labeled}))
+    expect(doc.blocks[0].textboxes?.[0].paras[0].runs[0].text).toBe('首个标签')
+  })
+
   it('regenerates changed paragraphs from rich runs and keeps unchanged bytes', () => {
     const out = patchTextboxParas(TEXTBOX_PARAGRAPH, [
       [

@@ -17,7 +17,7 @@ export default defineConfig({
   // (same setup as apps/slides).
   main: {
     plugins: [
-      externalizeDepsPlugin({ exclude: ['@genoffice/electron-utils', '@genoffice/gongwen'] }),
+      externalizeDepsPlugin({ exclude: ['@genoffice/electron-utils', '@genoffice/gongwen', '@genoffice/pptx-engine', '@genoffice/pptx-render'] }),
     ],
     resolve: { alias: localAlias },
   },
@@ -25,6 +25,8 @@ export default defineConfig({
     plugins: [externalizeDepsPlugin({ exclude: ['@genoffice/electron-utils'] })],
   },
   renderer: {
+    optimizeDeps: { exclude: ['@f-office/docs', '@f-office/core'] },
+    worker: { format: 'es' },
     build: {
       rollupOptions: {
         input: {

@@ -1,3 +1,4 @@
+import { isIPadApp } from '../ipad-platform'
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactElement } from 'react'
 import { AgentLoop, composeSkills } from '@genoffice/agent-core'
@@ -802,12 +803,12 @@ export function AiPanel({
           }
           value={prompt}
           busy={busy}
-          placeholder={t('aiComposerPlaceholder')}
-          hintIdle={t('aiHintIdle')}
+          placeholder={isIPadApp && regionContext ? '想了解框选内容的哪一部分？' : t('aiComposerPlaceholder')}
+          hintIdle={isIPadApp ? '输入问题后，轻点发送' : t('aiHintIdle')}
           hintBusy={t('aiHintBusy')}
           sendLabel={t('aiSend')}
           stopLabel={t('aiStop')}
-          iconOnly
+          iconOnly={!isIPadApp}
           sendIconEnabled={<img src={sendEnterOn} alt="" aria-hidden />}
           sendIconDisabled={<img src={sendEnterOff} alt="" aria-hidden />}
           stopIcon={<img src={sendStop} alt="" aria-hidden />}
@@ -843,7 +844,7 @@ export function AiPanel({
               <button
                 className={`ai-region-select-btn${regionSelecting ? ' is-active' : ''}`}
                 onClick={onRequestRegionContext}
-                title="跨页框选 PDF 内容作为 AI 上下文 / Select PDF regions across pages for AI"
+                title={isIPadApp ? "轻点后，在 PDF 上拖出要提问的区域" : "跨页框选 PDF 内容作为 AI 上下文 / Select PDF regions across pages for AI"}
                 aria-label="跨页框选 PDF 内容作为 AI 上下文 / Select PDF regions across pages for AI"
                 aria-pressed={regionSelecting}
               >

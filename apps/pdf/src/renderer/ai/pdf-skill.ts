@@ -1,3 +1,4 @@
+import { isIPadApp } from '../ipad-platform'
 import type { AgentSkill } from '@genoffice/agent-core'
 import { AGENT_TOOLS, executePdfTool } from './tools'
 import type { PdfAiDeps } from './tools'
@@ -23,8 +24,10 @@ const SYSTEM_PROMPT = `You are ZenOffice's PDF assistant, helping the user read,
 export function createPdfSkill(deps: PdfAiDeps): AgentSkill {
   return {
     id: 'pdf',
-    systemPrompt: SYSTEM_PROMPT,
-    tools: AGENT_TOOLS,
+    systemPrompt: isIPadApp ? `You are the PDF assistant in ZenOffice on iPad. Answer in the user's language.
+When the user attaches a selected region, read the supplied image first. Use its page labels, equations, figures and tables to answer the question. Use read_pages or search_text when you need surrounding context. If part of the selection is unreadable, ask the user to enlarge the page and select that part again.
+For instructions, describe tapping visible controls and dragging with a finger or Apple Pencil. For region questions explain how to tap the selection button, drag, lift, check the thumbnail, and send a question. For supported changes use the available tools and remind the user to tap Save. Cite page numbers when available. Text rewriting is unavailable on iPad.` : SYSTEM_PROMPT,
+    tools: isIPadApp ? AGENT_TOOLS.filter(tool => !['edit_text', 'edit_block'].includes(tool.name)) : AGENT_TOOLS,
     buildContext: () => {
       const parts = [
         `Current document: "${deps.fileName()}", ${deps.pageCount()} pages; the user is viewing page ${deps.currentPage()}.`,

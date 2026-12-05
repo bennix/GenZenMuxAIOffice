@@ -204,6 +204,7 @@ function blockToPmNode(block: Block, rowCapTwips: number | null = null): PmNode 
           docxIndex: block.docxIndex,
           blockRevision: block.blockRevision ?? null,
           blockType: block.type,
+          shapeGroup: block.shapeGroup ?? false,
           styleId: block.styleId ?? null,
           label: block.label ?? block.type,
           previewText: block.previewText ?? '',
@@ -216,6 +217,7 @@ function blockToPmNode(block: Block, rowCapTwips: number | null = null): PmNode 
           imageFillRect: block.imageFillRect ?? null,
           imageAlign: block.imageAlign ?? null,
           imageWrap: block.imageWrap ?? null,
+          imageLayer: block.imageLayer ?? null,
           imageOffsetXEmu: block.imageOffsetXEmu ?? null,
           imageOffsetYEmu: block.imageOffsetYEmu ?? null,
           imagePosH: block.imagePosH ?? null,
@@ -729,6 +731,7 @@ function runMarks(run: Run): PmMark[] {
   }
   if (
     run.color ||
+    run.textOutline ||
     run.sizeHalfPoints ||
     run.font ||
     run.fontAscii ||
@@ -744,6 +747,7 @@ function runMarks(run: Run): PmMark[] {
       type: 'docTextStyle',
       attrs: {
         color: run.color ?? null,
+        textOutline: run.textOutline ?? null,
         sizeHalfPoints: run.sizeHalfPoints ?? null,
         font: run.font ?? null,
         eaSlotEmpty: run.eaSlotEmpty ?? null,
@@ -783,6 +787,17 @@ export interface SavePlan {
   /** count of original blocks removed */
   deletedCount: number
   totalOriginal: number
+}
+
+function shapeVerticalAlign(xml: string, value: TextboxDisplay['verticalAlign']) {
+  if (!value) return xml
+  const anchor = {top:'t',center:'ctr',bottom:'b'}[value]
+  return xml.replace(/<wps:bodyPr\b[^>]*>/,tag=>tag.replace(/\sanchor="[^"]*"/,'').replace('<wps:bodyPr','<wps:bodyPr anchor="'+anchor+'"'))
+}
+
+function groupXml(xml: string, a: Record<string, unknown>) {
+  const offset = a.imageOffsetXEmu != null && a.imageOffsetYEmu != null ? {x:Number(a.imageOffsetXEmu),y:Number(a.imageOffsetYEmu)} : undefined
+  return patchImageParagraphXml(applyImageWrap(patchDrawingExtent(xml, Number(a.imageWidthPx), Number(a.imageHeightPx)), a.imageWrap as ImageWrap | null, offset), {imageLayer:a.imageLayer == null ? undefined : Number(a.imageLayer)})
 }
 
 export function pmDocToSavePlan(doc: PmNode, originalBlocks: Block[]): SavePlan {
@@ -915,8 +930,19 @@ export function pmDocToSavePlan(doc: PmNode, originalBlocks: Block[]): SavePlan 
           pushBlock({ kind: 'xml', xml: unwrapBlockRevisionXml(original.originalXml) })
           continue
         }
+        if (original.shapeGroup && original.originalXml) {
+          const a = node.attrs!
+          if ((a.imageLayer ?? null) === (original.imageLayer ?? null) && a.imageWidthPx === original.imageWidthPx && a.imageHeightPx === original.imageHeightPx &&
+              (a.imageWrap ?? null) === (original.imageWrap ?? null) && (a.imageOffsetXEmu ?? null) === (original.imageOffsetXEmu ?? null) &&
+              (a.imageOffsetYEmu ?? null) === (original.imageOffsetYEmu ?? null)) {
+            pushBlock({kind:'original',docxIndex:idx})
+          } else { changedCount++; pushBlock({kind:'xml',xml:groupXml(original.originalXml,a)}) }
+          continue
+        }
         const imagePatch = imagePatchOf(node, original)
         const tableTexts = tableTextsPatch(node, original)
+        const boxAlign = (node.attrs?.textboxes as TextboxDisplay[] | undefined)?.[0]?.verticalAlign
+        const alignChanged = original.textboxes?.length === 1 && boxAlign !== original.textboxes[0]?.verticalAlign
         const textboxTexts = textboxParasPatch(node, original)
         const textboxSizes = textboxSizesPatch(node, original)
         const textboxStyles = textboxStylesPatch(node, original)
@@ -968,6 +994,7 @@ export function pmDocToSavePlan(doc: PmNode, originalBlocks: Block[]): SavePlan 
                 ? { h: imagePatch.posH, v: imagePatch.posV }
                 : undefined
             xml = applyImageWrap(xml, imagePatch.wrap, posOffset, marginAlign)
+            if (imagePatch.imageLayer !== undefined) xml = patchImageParagraphXml(xml, { imageLayer: imagePatch.imageLayer })
           } else if (
             imagePatch &&
             (imagePatch.posOffsetX !== undefined || imagePatch.posOffsetY !== undefined)
@@ -990,19 +1017,19 @@ export function pmDocToSavePlan(doc: PmNode, originalBlocks: Block[]): SavePlan 
           changedCount++
           pushBlock({ kind: 'xml', xml: patchTableCellTexts(original.originalXml, tableTexts) })
         } else if (
-          (textboxTexts || textboxSizes || textboxStyles || textboxPositionChanged) &&
+          (alignChanged || textboxTexts || textboxSizes || textboxStyles || textboxPositionChanged || (original.textboxes?.length && node.attrs?.imageLayer != null && node.attrs.imageLayer !== original.imageLayer) || (original.textboxes?.length && (node.attrs?.imageWrap ?? null) !== (original.imageWrap ?? null))) &&
           original.originalXml
         ) {
           changedCount++
           let xml = original.originalXml
+          if (alignChanged) xml = shapeVerticalAlign(xml,boxAlign)
           if (textboxTexts) xml = patchTextboxParas(xml, textboxTexts)
           if (textboxSizes) xml = patchTextboxSizes(xml, textboxSizes)
           if (textboxStyles) xml = patchShapeStyles(xml, textboxStyles)
-          if (textboxPositionChanged) {
-            const wrap =
-              (node.attrs?.imageWrap as ImageWrap | null) ?? original.imageWrap ?? 'square-left'
-            xml = applyImageWrap(xml, wrap, { x: textboxOffsetX!, y: textboxOffsetY! })
+          if (textboxPositionChanged || (node.attrs?.imageWrap ?? null) !== (original.imageWrap ?? null)) {
+            xml = applyImageWrap(xml, node.attrs?.imageWrap as ImageWrap | null, textboxPositionChanged ? { x: textboxOffsetX!, y: textboxOffsetY! } : undefined)
           }
+          if (node.attrs?.imageLayer != null) xml = patchImageParagraphXml(xml,{imageLayer:Number(node.attrs.imageLayer)})
           pushBlock({ kind: 'xml', xml })
         } else if (fieldText && original.originalXml) {
           changedCount++
@@ -1036,6 +1063,7 @@ export function pmDocToSavePlan(doc: PmNode, originalBlocks: Block[]): SavePlan 
         // editor-created table or other self-contained fragment
         changedCount++
         let xml = String(node.attrs.genXml)
+        if (node.attrs.shapeGroup) { pushBlock({kind:'xml',xml:groupXml(xml,node.attrs)}); continue }
         const table = node.attrs?.table as TableModel | null
         if (table && node.attrs?.blockType === 'table') {
           xml = patchTableCellTexts(
@@ -1056,7 +1084,7 @@ export function pmDocToSavePlan(doc: PmNode, originalBlocks: Block[]): SavePlan 
           genTextboxes != null &&
           genTextboxes.length > 0 &&
           genTextboxes.some((box) => box.paras.some((p) => p.runs.some((r) => r.text !== '')))
-        if (hasNonEmptyTextbox) {
+        if (hasNonEmptyTextbox || genTextboxes?.some(box => box.wordArtId)) {
           xml = patchTextboxParas(
             xml,
             genTextboxes!.map((box) =>
@@ -1076,6 +1104,7 @@ export function pmDocToSavePlan(doc: PmNode, originalBlocks: Block[]): SavePlan 
           ])
         }
         if (genBox) {
+          xml = shapeVerticalAlign(xml,genBox.verticalAlign)
           xml = patchShapeStyles(xml, [
             { fillHex: genBox.fill ?? null, borderHex: genBox.borderColor ?? null },
           ])
@@ -1086,13 +1115,14 @@ export function pmDocToSavePlan(doc: PmNode, originalBlocks: Block[]): SavePlan 
           node.attrs?.imageOffsetXEmu != null ? Number(node.attrs.imageOffsetXEmu) : undefined
         const genOffsetY =
           node.attrs?.imageOffsetYEmu != null ? Number(node.attrs.imageOffsetYEmu) : undefined
-        if (genWrap !== undefined && genWrap !== null) {
+        if (node.attrs.shapeWrapEdited || (genWrap !== undefined && genWrap !== null)) {
           const posOffset =
             genOffsetX !== undefined && genOffsetY !== undefined
               ? { x: genOffsetX, y: genOffsetY }
               : undefined
           xml = applyImageWrap(xml, genWrap, posOffset)
         }
+        if (genTextboxes?.length && node.attrs.imageLayer != null) xml = patchImageParagraphXml(xml,{imageLayer:Number(node.attrs.imageLayer)})
         pushBlock({ kind: 'xml', xml })
       } else if (node.attrs?.genImage) {
         changedCount++
@@ -1106,6 +1136,9 @@ export function pmDocToSavePlan(doc: PmNode, originalBlocks: Block[]): SavePlan 
         if (align) image.align = align
         const wrap = node.attrs.imageWrap as ImageWrap | null
         if (wrap) image.wrap = wrap
+        if (node.attrs.imageOffsetXEmu != null && node.attrs.imageOffsetYEmu != null)
+          image.posOffset = { x: Number(node.attrs.imageOffsetXEmu), y: Number(node.attrs.imageOffsetYEmu) }
+        if (node.attrs.imageLayer != null) image.imageLayer = Number(node.attrs.imageLayer)
         pushBlock({ kind: 'image', image })
       } else if (node.attrs?.genChart) {
         // in-place edits live in chartDisplay; the saved part reflects them
@@ -1283,6 +1316,7 @@ function chartPatchOf(
 }
 
 interface ImageBlockPatch {
+  imageLayer?: number
   widthPx?: number
   heightPx?: number
   align?: 'left' | 'center' | 'right' | null
@@ -1300,6 +1334,7 @@ interface ImageBlockPatch {
 function imagePatchOf(node: PmNode, original: Block): ImageBlockPatch | null {
   if (original.type !== 'image' || node.attrs?.blockType !== 'image') return null
   const patch: ImageBlockPatch = {}
+  if (node.attrs?.imageLayer != null && node.attrs.imageLayer !== original.imageLayer) patch.imageLayer = Number(node.attrs.imageLayer)
   const w = node.attrs?.imageWidthPx ? Number(node.attrs.imageWidthPx) : null
   const h = node.attrs?.imageHeightPx ? Number(node.attrs.imageHeightPx) : null
   if (w && h && (w !== (original.imageWidthPx ?? null) || h !== (original.imageHeightPx ?? null))) {
@@ -1323,6 +1358,13 @@ function imagePatchOf(node: PmNode, original: Block): ImageBlockPatch | null {
     patch.posOffsetX = posOffsetX
   }
   if (posOffsetY !== undefined && posOffsetY !== (original.imageOffsetYEmu ?? undefined)) {
+    patch.posOffsetY = posOffsetY
+  }
+  if (posOffsetX !== undefined && posOffsetY !== undefined &&
+      (patch.posOffsetX !== undefined || patch.posOffsetY !== undefined) &&
+      (original.imageOffsetXEmu === undefined || original.imageOffsetYEmu === undefined || patch.wrap !== undefined)) {
+    patch.wrap = wrap
+    patch.posOffsetX = posOffsetX
     patch.posOffsetY = posOffsetY
   }
   const posH = (node.attrs?.imagePosH as ImageBlockPatch['posH'] | null) ?? null
@@ -1740,6 +1782,7 @@ export function inlineToRuns(content: PmNode[]): Run[] {
         if (mark.type === 'ins') run.ins = info
         else run.del = info
       } else if (mark.type === 'docTextStyle') {
+        if (mark.attrs?.textOutline) run.textOutline = mark.attrs.textOutline as Run['textOutline']
         if (mark.attrs?.color) run.color = String(mark.attrs.color)
         if (mark.attrs?.sizeHalfPoints) run.sizeHalfPoints = Number(mark.attrs.sizeHalfPoints)
         if (mark.attrs?.font) run.font = String(mark.attrs.font)

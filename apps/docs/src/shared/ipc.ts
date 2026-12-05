@@ -222,6 +222,7 @@ export interface DesktopApi extends ConnectApi {
   /** Write a same-name .bib companion next to an allowlisted Word document. */
   saveBibliography(path: string, bibText: string): Promise<{ ok: boolean; error?: string }>
   getRecentFiles(): Promise<string[]>
+  pickImages(): Promise<PickImageResult[]>
   pickImage(): Promise<PickImageResult | null>
   getAiSettings(): Promise<AiSettings>
   setAiSettings(settings: AiSettings): Promise<void>

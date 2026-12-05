@@ -9,6 +9,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   groupChildSlices,
+  fitResizedText,
   editGroupChildTransform,
   patchGroupChildText,
   groupElements,
@@ -70,6 +71,20 @@ function makeSlide(grpXml: string, children: SlideElement[]): { slide: Slide; gr
   }
   return { slide: { elements: [grp] } as unknown as Slide, grp }
 }
+
+it('fits grouped text only on resize and preserves picture bytes', () => {
+  const child = makeChild('title', '2') as TextElement
+  child.text = { paragraphs: [], wrap: false }
+  child.anchor.originalXml = SP(2, 0, 0)
+  const pictureXml = PIC(3)
+  const { grp } = makeSlide(GRP_XML(child.anchor.originalXml + pictureXml), [child, makeChild('pic', '3', 'picture')])
+  fitResizedText(grp, 5000, 5000)
+  expect(child.text.wrap).toBe(false)
+  fitResizedText(grp, 2500, 3000)
+  expect(child.text.autofit).toBe('shrink')
+  expect(grp.anchor.originalXml).toContain('<a:normAutofit/>')
+  expect(grp.anchor.originalXml).toContain(pictureXml)
+})
 
 describe('groupChildSlices', () => {
   it('extracts children in document order with nvId', () => {

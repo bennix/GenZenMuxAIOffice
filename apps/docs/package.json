@@ -18,13 +18,16 @@
     "dist:dir": "electron-vite build && electron-builder --dir"
   },
   "devDependencies": {
+    "@f-office/core": "0.4.2",
+    "@f-office/docs": "0.4.2",
     "@genoffice/agent-core": "*",
-    "@genoffice/i18n": "*",
     "@genoffice/ai-provider": "*",
     "@genoffice/ai-search": "*",
     "@genoffice/citations": "*",
     "@genoffice/docx-engine": "*",
     "@genoffice/file-parse": "*",
+    "@genoffice/i18n": "*",
+    "@genoffice/loveart": "*",
     "@genoffice/project-store": "*",
     "@genoffice/ui": "*",
     "@tiptap/core": "^3.28.0",
@@ -45,8 +48,7 @@
     "react-dom": "^19.2.4",
     "typescript": "^5.9.3",
     "vite": "^7.3.1",
-    "vitest": "^4.1.0",
-    "@genoffice/loveart": "*"
+    "vitest": "^4.1.0"
   },
   "author": "ZenOffice",
   "build": {
@@ -96,11 +98,11 @@
   },
   "dependencies": {
     "@genoffice/electron-utils": "*",
+    "@genoffice/gongwen": "*",
     "@genoffice/pptx-engine": "*",
+    "@genoffice/pptx-render": "*",
     "electron-updater": "^6.8.9",
     "pdf-lib": "^1.17.1",
-    "@genoffice/pptx-render": "*",
-    "word-extractor": "^1.0.4",
-    "@genoffice/gongwen": "*"
+    "word-extractor": "^1.0.4"
   }
 }

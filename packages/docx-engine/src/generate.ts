@@ -22,6 +22,7 @@ const EMU_PER_PX = 9525
 const EMU_PER_PT = 12700
 
 export interface ImagePatch {
+  imageLayer?: number
   /** new display size in CSS px; rewrites wp:extent and pic a:ext */
   widthPx?: number
   heightPx?: number
@@ -47,6 +48,10 @@ export interface ImagePatch {
  */
 export function patchImageParagraphXml(xml: string, patch: ImagePatch): string {
   let out = xml
+  if (patch.imageLayer !== undefined) {
+    out = out.replace(/<wp:anchor\b[^>]*>/, tag =>
+      tag.replace(/\srelativeHeight="[^"]*"/, '').replace(/>$/, ` relativeHeight="${patch.imageLayer}">`))
+  }
   if (patch.rotDeg !== undefined || patch.flipH !== undefined || patch.flipV !== undefined) {
     // rotation/flip live on the pic's own xfrm, not an anchored textbox sibling's
     out = out.replace(/(<pic:spPr[^>]*>[\s\S]*?)<a:xfrm([^>]*)>/, (_whole, prefix, attrs) => {
@@ -215,9 +220,10 @@ export function applyImageWrap(
           : wrap === 'topBottom'
             ? '<wp:wrapTopAndBottom/>'
             : '<wp:wrapNone/>'
+  const relativeHeight = xml.match(/<wp:anchor\b[^>]*\brelativeHeight="(\d+)"/)?.[1] ?? '251658240'
   const anchorOpen =
     `<wp:anchor distT="0" distB="0" distL="114300" distR="114300" simplePos="0"` +
-    ` relativeHeight="251658240" behindDoc="${behind}" locked="0" layoutInCell="1" allowOverlap="1">`
+    ` relativeHeight="${relativeHeight}" behindDoc="${behind}" locked="0" layoutInCell="1" allowOverlap="1">`
   if (hasAnchor) {
     out = out.replace(/<wp:anchor[^>]*>/, anchorOpen)
   } else {
@@ -361,8 +367,7 @@ function xmlSegments(
   while (i < to) {
     const o = xml.indexOf(openPrefix, i)
     const c = xml.indexOf(closeTag, i)
-    if (c === -1 || c >= to) break
-    if (o !== -1 && o < c) {
+    if (o !== -1 && o < to && (c === -1 || o < c)) {
       const after = xml.charAt(o + openPrefix.length)
       if (after !== '>' && after !== ' ' && after !== '/') {
         i = o + openPrefix.length // prefix of a longer tag (w:tr vs w:trPr)
@@ -378,6 +383,7 @@ function xmlSegments(
       depth++
       i = o + openPrefix.length
     } else {
+      if (c === -1 || c >= to) break
       depth--
       if (depth === 0) segs.push({ start: segStart, end: c + closeTag.length })
       if (depth < 0) break
@@ -583,6 +589,10 @@ export function patchTextboxParas(
   paragraphXml: string,
   boxes: ReadonlyArray<ReadonlyArray<TextboxParaPatch | null | undefined> | null | undefined>,
 ): string {
+  if (boxes.length === 1 && boxes[0]?.some(p=>p?.runs.length) &&
+      !paragraphXml.includes('<wps:txbx') && (paragraphXml.match(/<wps:wsp\b/g) ?? []).length === 1) {
+    paragraphXml = paragraphXml.replace(/<wps:bodyPr\b/, '<wps:txbx><w:txbxContent><w:p/></w:txbxContent></wps:txbx><wps:bodyPr')
+  }
   const segs = xmlSegments(paragraphXml, 'w:txbxContent', 0, paragraphXml.length)
   if (segs.length === 0) return paragraphXml
 
@@ -603,7 +613,7 @@ export function patchTextboxParas(
     if (!inFallback(seg.start)) {
       // display extraction skips all-empty boxes, so only boxes with text
       // consume an index; a fallback twin repeats the preceding visible box
-      lastVisibleCounted = paraPlainText(segXml) !== ''
+      lastVisibleCounted = paraPlainText(segXml) !== '' || (boxes.length === 1 && segs.filter(s=>!inFallback(s.start)).length === 1)
       if (lastVisibleCounted) boxIndex++
     } else if (!lastVisibleCounted) {
       continue

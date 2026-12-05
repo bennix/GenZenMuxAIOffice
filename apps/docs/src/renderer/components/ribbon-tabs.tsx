@@ -1,3 +1,5 @@
+import { insertImageNodes } from '../editor/image-insert'
+import { showToast } from './toast-bus'
 import { useState } from 'react'
 import type { Editor, JSONContent } from '@tiptap/core'
 import {
@@ -151,52 +153,49 @@ export async function insertImageFromDataUrl(
   label = t('ribbonPicture'),
   infographicSyntax?: string,
 ): Promise<boolean> {
-  const m = /^data:([^;]+);base64,(.*)$/s.exec(dataUrl)
-  if (!m) return false
-  const mime = m[1]
-  if (!/^image\/(png|jpeg|gif)$/.test(mime)) return false
   try {
-    const natural = await imageSizeOf(dataUrl)
-    const scale = Math.min(1, MAX_IMAGE_WIDTH_PX / natural.width)
-    editor
-      .chain()
-      .focus()
-      .insertContent({
-        type: 'docProtected',
-        attrs: {
-          docxIndex: null,
-          blockType: 'image',
-          label,
-          imageDataUrl: dataUrl,
-          infographicSyntax: infographicSyntax ?? null,
-          imageWidthPx: Math.round(natural.width * scale),
-          imageHeightPx: Math.round(natural.height * scale),
-          genImage: {
-            base64: m[2],
-            mime,
-            widthPx: Math.round(natural.width * scale),
-            heightPx: Math.round(natural.height * scale),
-            ...(infographicSyntax
-              ? { description: `zenoffice-infographic:${encodeURIComponent(infographicSyntax)}` }
-              : {}),
-          },
-        },
+    return insertImageNodes(editor, [await pictureNode(dataUrl,label,infographicSyntax)])
+  } catch { return false }
+}
+
+async function pictureNode(dataUrl: string,label: string,infographicSyntax?: string): Promise<JSONContent> {
+  const match = /^data:(image\/(?:png|jpeg|gif));base64,(.+)$/s.exec(dataUrl)
+  if (!match) throw Error('不支持的图片格式：'+label)
+  const natural = await imageSizeOf(dataUrl)
+  const scale = Math.min(1, MAX_IMAGE_WIDTH_PX / natural.width)
+  const widthPx = Math.round(natural.width*scale), heightPx = Math.round(natural.height*scale)
+  return {type:'docProtected',attrs:{docxIndex:null,blockType:'image',label,imageDataUrl:dataUrl,
+    infographicSyntax:infographicSyntax ?? null,imageWidthPx:widthPx,imageHeightPx:heightPx,
+    genImage:{base64:match[2],mime:match[1],widthPx,heightPx,...(infographicSyntax ?
+      {description:'zenoffice-infographic:'+encodeURIComponent(infographicSyntax)}:{})}}}
+}
+
+export async function insertImageFiles(editor: Editor,files: File[],at?: number) {
+  try {
+    const nodes: JSONContent[] = []
+    for (const file of files) {
+      const url = await new Promise<string>((resolve,reject)=>{
+        const reader = new FileReader()
+        reader.onload=()=>resolve(String(reader.result))
+        reader.onerror=()=>reject(Error('无法读取图片：'+file.name))
+        reader.readAsDataURL(file)
       })
-      .run()
-    return true
-  } catch {
-    return false
-  }
+      nodes.push(await pictureNode(url,file.name))
+    }
+    insertImageNodes(editor,nodes,at)
+  } catch(error) {showToast(String(error),'error')}
 }
 
 export async function insertImageViaDialog(editor: Editor): Promise<void> {
-  const picked = await window.desktop.pickImage()
-  if (!picked) return
-  await insertImageFromDataUrl(
-    editor,
-    `data:${picked.mime};base64,${picked.base64}`,
-    t('ribbonPictureLabel', { name: picked.name }),
-  )
+  try {
+    const pictures = import.meta.env.VITE_ZENOFFICE_TARGET === 'ipad' ?
+      await window.desktop.pickImages() : [await window.desktop.pickImage()]
+    const nodes: JSONContent[] = []
+    for (const pic of pictures) {
+      if (pic) nodes.push(await pictureNode(`data:${pic.mime};base64,${pic.base64}`,t('ribbonPictureLabel',{name:pic.name})))
+    }
+    insertImageNodes(editor,nodes)
+  } catch(error) {showToast(String(error),'error')}
 }
 
 /** 5 cm × 3 cm default textbox size in EMU (1 cm = 360000 EMU) */

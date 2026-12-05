@@ -1,3 +1,4 @@
+import { ShapeSelection, ungroupShapes } from './ShapeSelection'
 import { ArtFlowStudio } from './ArtFlowStudio'
 import { GongwenStudio } from './GongwenStudio'
 import {
@@ -12,7 +13,7 @@ import {
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import type { ChainedCommands, Editor } from '@tiptap/core'
-import type { Command } from '@tiptap/pm/state'
+import { NodeSelection, type Command } from '@tiptap/pm/state'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import {
   addColumnAfter,
@@ -647,6 +648,39 @@ function findNumIdOfKind(blocks: Block[], kind: 'bullet' | 'ordered'): string | 
   return null
 }
 
+type PictureOrder = 'front' | 'back' | 'forward' | 'backward'
+
+function changeDrawingOrder(editor: Editor, direction: PictureOrder) {
+  const { doc, selection, tr } = editor.state
+  const pos = selection.from
+  const selected = doc.nodeAt(pos)
+  if (!selected || (selected.attrs.blockType !== 'image' && !selected.attrs.textboxes?.length)) return
+  const plane = selected.attrs.imageWrap === 'behind' ? 'behind' : 'front'
+  const pictures: { pos: number; rank: number }[] = []
+  selection.$from.parent.forEach((node, offset) => {
+    const picturePos = selection.$from.start() + offset
+    const shape = node.attrs.shapeGroup || node.attrs.textboxes?.length === 1
+    if ((node.attrs.blockType === 'image' || shape) && (node.attrs.imageWrap === plane || picturePos === pos || (shape && plane === 'front' && node.attrs.imageWrap !== 'behind'))) {
+      pictures.push({ pos: picturePos, rank: Number(node.attrs.imageLayer ?? 251658240) })
+    }
+  })
+  pictures.sort((a, b) => a.rank - b.rank || a.pos - b.pos)
+  const from = pictures.findIndex(p => p.pos === pos)
+  if (from < 0) return
+  const last = pictures.length - 1
+  const to = direction === 'front' ? last : direction === 'back' ? 0 :
+    direction === 'forward' ? Math.min(last, from + 1) : Math.max(0, from - 1)
+  const [picture] = pictures.splice(from, 1)
+  pictures.splice(to, 0, picture!)
+  pictures.forEach((item, rank) => {
+    const attrs = doc.nodeAt(item.pos)!.attrs
+    const wrap = item.pos === pos && attrs.imageWrap !== plane ? imageWrapAttributes(attrs, plane) : {}
+    tr.setNodeMarkup(item.pos, undefined, { ...attrs, ...wrap, imageLayer: rank + 1 })
+  })
+  tr.setSelection(NodeSelection.create(tr.doc, pos))
+  editor.view.dispatch(tr)
+}
+
 function RibbonInner({
   quickActions,
   trailingActions,
@@ -889,7 +923,7 @@ function RibbonInner({
   }, [inImage])
 
   // ---- Shape Format (contextual tab when a floating box is selected, same mechanism) ----
-  const inShape = !sub && fs.textboxSelected
+  const inShape = fs.textboxSelected || !!sub?.view.dom.closest('.doc-shape-frame,.doc-textbox')
   const shapeIsLine = !!fs.shapePrst?.startsWith('line')
   const wasInShape = useRef(false)
 
@@ -1759,6 +1793,20 @@ function RibbonInner({
               {t(TAB_LABEL_KEYS[shapeTab])}
             </button>
           ))}
+        {import.meta.env.VITE_ZENOFFICE_TARGET === 'ipad' && canEdit && (
+          <button className="ribbon-tab" title="按文档顺序选择图片，包括衬于文字下方的图片"
+            onClick={() => {
+              const positions: number[] = []
+              editor.state.doc.descendants((node, pos) => {
+                if (node.attrs.blockType === 'image' && node.attrs.imageDataUrl) positions.push(pos)
+              })
+              if (!positions.length) return
+              const next = positions[(positions.indexOf(editor.state.selection.from) + 1) % positions.length]!
+              editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, next)).scrollIntoView())
+              setTab('pictureFormat')
+            }}>选择图片</button>
+        )}
+        {import.meta.env.VITE_ZENOFFICE_TARGET === 'ipad' && canEdit && <ShapeSelection editor={editor} blocks={blocks}/>}
         <span className="ribbon-tabs-spacer" />
         {trailingActions}
       </div>
@@ -1766,6 +1814,38 @@ function RibbonInner({
       <div className="ribbon-body" ref={ribbonBodyRef}>
         {tab === 'shapeFormat' && inShape ? (
           <div className="table-ribbon-body">
+            {sub && <div className="ribbon-group-items" data-shape-text-tools>
+              <label>文字对齐 <select aria-label="形状文字对齐" value={activeAlign}
+                onChange={e=>setParaAttr({align:e.target.value})}>
+                <option value="left">左对齐</option><option value="center">居中</option>
+                <option value="right">右对齐</option><option value="justify">两端对齐</option>
+              </select></label>
+              <label>字号 <select aria-label="形状文字字号" value={currentSize ?? ''}
+                onChange={e=>setTextStyle({sizeHalfPoints:Number(e.target.value)*2})}>
+                <option value="" disabled>字号</option>
+                {Array.from(new Set([...FONT_SIZES,...(currentSize ? [currentSize] : [])])).sort((a,b)=>a-b).map(s=><option key={s} value={s}>{s} pt</option>)}
+              </select></label>
+            </div>}
+            <select className="rb-select" disabled={!canEdit} aria-label="形状层级" value=""
+              onChange={e=>changeDrawingOrder(editor,e.target.value as PictureOrder)}>
+              <option value="" disabled>形状层级</option>
+              <option value="forward">上移一层</option><option value="backward">下移一层</option>
+              <option value="front">置于顶层</option><option value="back">置于底层</option>
+            </select>
+            {!fs.shapeGrouped && !shapeIsLine && <button className="rb-big" disabled={!canEdit || !fs.shapeTextEditable}
+              onClick={()=>editor.view.nodeDOM(editor.state.selection.from)?.dispatchEvent(new Event('zenoffice:edit-shape-text'))}>
+              {fs.wordArtSelected ? '编辑艺术字' : '编辑形状文字'}
+            </button>}
+            {sub?.view.dom.closest('.doc-wordart') && <button className="rb-big" data-shape-text-tools
+              onMouseDown={event => event.preventDefault()}
+              onClick={() => sub.view.dom.closest('.doc-protected')?.dispatchEvent(new Event('zenoffice:apply-wordart'))}>
+              应用艺术字
+            </button>}
+            {fs.shapeGrouped && <button className="rb-big" disabled={!canEdit} onClick={()=>ungroupShapes(editor,blocks)}>取消组合</button>}
+            <label>文字环绕 <select aria-label="形状文字环绕" value={fs.imageWrap ?? ''} disabled={!canEdit}
+              onChange={e=>editor.chain().focus().updateAttributes('docProtected', { ...imageWrapAttributes(editor.getAttributes('docProtected'), e.target.value || null),shapeWrapEdited:true }).run()}>
+              {WRAP_OPTIONS.map(opt=><option key={String(opt.value)} value={opt.value ?? ''}>{wrapOptionLabel(opt,lang,t)}</option>)}
+            </select></label>
             <div className="ribbon-group">
               <div className="ribbon-group-items">
                 {!shapeIsLine && (
@@ -1919,6 +1999,14 @@ function RibbonInner({
                       {wrapOptionLabel(opt, lang, t)}
                     </option>
                   ))}
+                </select>
+                <select className="rb-select" disabled={!canEdit} aria-label="图片层级" value=""
+                  onChange={e => changeDrawingOrder(editor, e.target.value as PictureOrder)}>
+                  <option value="" disabled>图片层级</option>
+                  <option value="forward">上移一层</option>
+                  <option value="backward">下移一层</option>
+                  <option value="front">置于顶层</option>
+                  <option value="back">置于底层</option>
                 </select>
               </div>
               <div className="table-tool-row">

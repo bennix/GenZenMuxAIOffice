@@ -3770,6 +3770,15 @@ th.cell-rev-del {
   line-height: 0;
 }
 
+/* WordArt glyphs and their strokes can extend beyond the text frame. */
+.doc-textbox.doc-wordart {
+  overflow: visible;
+}
+
+.doc-wordart .doc-textbox-para:not(.doc-textbox-para-empty) {
+  line-height: normal;
+}
+
 .doc-textbox:focus-within {
   outline: 2px solid var(--word-blue);
   outline-offset: 1px;
@@ -8069,3 +8078,15 @@ tr > .page-gap-cut {
 .doc-equation-caption { white-space: pre-wrap; }
 .pv-page .doc-formula-controls { display: none; }
 @media print { .doc-formula-controls { display: none; } }
+
+.doc-page { isolation: isolate; }
+
+@media screen {
+  .app:has(.word-layout-reader) .status-bar,
+  .app:has(.word-layout-reader) .ai-dock,
+  .editor-area > .word-layout-hidden { display: none; }
+}
+.word-layout-reader { position: relative; flex: 1; min-height: 0; height: 100%; }
+.word-layout-host { height: 100%; }
+.word-layout-reader output { position: absolute; bottom: 12px; left: 16px; background: var(--surface); padding: 4px 10px; border-radius: 6px; }
+@media print { .word-layout-reader { display: none; } }

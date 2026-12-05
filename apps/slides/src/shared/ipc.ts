@@ -1070,6 +1070,7 @@ export interface SlidesApi extends ConnectApi {
         fallbackReason?: string
         imageFailures?: { page: number; url: string }[]
       })
+    | { updatedSlide: RenderSlide; path: string; imageFailures: { page: number; url: string }[] }
     | { error: string }
   >
   editText: (op: EditTextOp) => Promise<RenderSlide | null>
@@ -1156,6 +1157,7 @@ export interface SlidesApi extends ConnectApi {
   /** Mirror selected elements horizontally/vertically */
   flipElements: (op: FlipElementOp) => Promise<RenderSlide | null>
   /** Returns the full affected RenderSlide array (when applied to all pages) */
+  quickDesign?: (op: { slideIndex: number; background: string; color: string; accent: string; font: string; large: boolean; layout?: Pick<BatchEditTransformOp, 'fitWidthPx' | 'items'> }) => Promise<RenderSlide | null>
   editBackground: (op: EditBackgroundOp) => Promise<RenderSlide[] | null>
   /** Show the system image picker and insert into the current page; returns the updated page + new element id, cancel returns null, undecodable format returns the error */
   insertImage: (
@@ -1407,6 +1409,7 @@ export interface SlidesApi extends ConnectApi {
   }) => Promise<RenderSlide | null>
   /** ZenMux AI image generation/editing */
   generateImage: (op: {
+    requestId?: string
     prompt: string
     model?: string
     referenceImageUrls?: string[]

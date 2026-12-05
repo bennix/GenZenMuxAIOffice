@@ -4,7 +4,7 @@
  * calling the LLM to write HTML and landing it. Page count is guaranteed by the for loop -> cures
  * "planned N pages but only 1 remains" for good.
  */
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { createSlidesSkill, type DeckAccess } from '../src/renderer/ai/slides-skill'
 import type { RenderSlide } from '@genoffice/pptx-render'
 import type { AgentToolCall } from '../src/shared/ipc'
@@ -711,4 +711,23 @@ describe('generate_deck content audit', () => {
     const res = (await skill.executeTool(call)) as { output: string }
     expect(res.output).not.toContain('Content audit')
   })
+})
+
+it('iPad lands the outline and its image without asking for page HTML', async () => {
+  vi.stubEnv('VITE_ZENOFFICE_TARGET', 'ipad')
+  vi.stubGlobal('slidesApi', { getAiSettings: async () => ({ provider: 'zenmux', providers: { zenmux: {} } }) })
+  try {
+    const { access, genPageCalls, landOrder } = makeAccess()
+    const call = deckCall(2)
+    for (const page of call.input.pages as Record<string, unknown>[]) page.display_copy = 'Audience <copy>'
+    await createSlidesSkill(access).executeTool(call)
+    expect(genPageCalls).toEqual([])
+    expect(landOrder).toHaveLength(2)
+    expect(landOrder[0]).toContain('https://example.com/a.jpg')
+    expect(landOrder[1]).toContain('Audience &lt;copy&gt;')
+    expect(landOrder.join('')).not.toContain('brief1')
+  } finally {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  }
 })

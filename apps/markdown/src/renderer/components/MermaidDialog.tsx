@@ -268,11 +268,11 @@ export function MermaidDialog({
                   editor
                     .chain()
                     .focus()
-                    .insertContent({
+                    .insertContent([{
                       type: 'codeBlock',
                       attrs: { language: 'mermaid' },
                       content: [{ type: 'text', text: source }],
-                    })
+                    }, { type: 'paragraph' }])
                     .run()
                   onClose()
                 }}
