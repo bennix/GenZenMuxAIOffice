@@ -44,6 +44,25 @@ const PAGE: EditableHtmlPage = {
 }
 
 describe('HTML to editable PPTX conversion', () => {
+  it.each([
+    ['1', 64, 64, 32, 28, 56],
+    ['通勤', 368, 64, 32, 28, 56],
+    ['立即预约', 308, 80, 28, 32, 72],
+  ] as const)('exports %s with a middle anchor and natural spacing', async (text, w, h, radius, fontSize, lineHeight) => {
+    const box = { x: 100, y: 200, w, h }
+    const generated = await buildEditableSlidePptx({
+      width: 1280, height: 720, nodes: [
+        { ...box, kind: 'shape', fill: '382B24', radius },
+        { ...box, kind: 'text', text, fontSize, lineHeight, align: 'center' },
+      ],
+    }, async () => null)
+    const opened = await openPptx(generated.bytes)
+    const label = opened.deck.slides[0]!.elements.find(el => 'text' in el && el.text)
+    if (!label || !('text' in label)) throw Error('Missing editable label')
+    expect(label.text?.anchor).toBe('middle')
+    expect(label.text?.paragraphs[0]?.lineExact).toBeUndefined()
+  })
+
   it('centers a short label vertically inside a rounded pill', () => {
     const [pill, label] = fitTextInsideDecorations(
       [

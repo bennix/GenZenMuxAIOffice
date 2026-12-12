@@ -2749,7 +2749,6 @@ async function executeTool(
         const missing = pages.findIndex(p => p.type !== 'cover' && (typeof p.display_copy !== 'string' || !p.display_copy.trim()))
         if (missing >= 0) return fail(t('aiFailGenDeck'), `Page ${missing + 1} needs audience-facing display_copy. Supply display_copy for each content page and resubmit the plan. Keep production instructions in brief.`)
       }
-      let pageIllustration = ''
       if (access.searchImages && !imageModel) {
         const isUrl = (s: string) => /^https?:\/\//i.test(s)
         const normKw = (s: string) => s.toLowerCase().replace(/\s+/g, ' ')
@@ -3014,30 +3013,48 @@ async function executeTool(
         }
       }
 
-      // Complete and publish one slide before starting the next streaming request.
-      // This keeps the visible deck in sync and avoids waiting for a batch partner.
-      for (let idx = 0; idx < total; idx++) {
-        if (cancelled()) break
-        pageIllustration = ''
+      const preparePage = async (idx: number) => {
+        let pageIllustration = ''
         const plan = pages[idx]
         const queries = Array.isArray(plan.image_queries) ? plan.image_queries.map(String) : []
         if (imageModel && !queries.some(q => /^https?:\/\//i.test(q)) &&
             (idx === 0 || queries.length || /配图|插画|主视觉|产品图|illustration|hero image/i.test(String(plan.brief)))) {
           access.onProgress?.({ stage: 'images', label: t('aiStageImages'), done: idx, total, status: 'running', summary: `正在为第 ${idx + 1} 页生成配图 · ${imageModel}` })
+          const requestId = crypto.randomUUID()
+          const stopImage = () => void window.slidesApi.aiStreamCancel(requestId)
+          signal?.addEventListener('abort', stopImage, { once: true })
           try {
-            const image = await window.slidesApi.generateImage({ model: imageModel, aspectRatio: '3:2',
+            const image = await window.slidesApi.generateImage({ requestId, model: imageModel, aspectRatio: '3:2',
               prompt: [topic, plan.title, plan.brief, ...queries, '仅生成与本页主题对应的主视觉图片，无标题、正文或版式说明。'].filter(Boolean).join('\n') })
             if (image.base64) pageIllustration = `data:${image.mime || 'image/png'};base64,${image.base64}`
             else if (image.url && /^https:\/\//i.test(image.url)) pageIllustration = image.url
             else throw Error(image.error || '模型未返回图片')
           } catch (error) {
             deckImageFails.push({ page: idx + 1, url: String(error).slice(0, 180) })
+          } finally {
+            signal?.removeEventListener('abort', stopImage)
           }
-          if (cancelled()) break
+          if (cancelled()) return null
         }
-        const html = ipadDeck
+        return ipadDeck
           ? ipadPlanSlide(plan, pageIllustration || queries.find(q => /^https:\/\//i.test(q)) || '', styleSkill)
-          : await genOne(plan, idx + 1)
+          : genOne(plan, idx + 1)
+      }
+
+      // Bound speculative work and buffered image data. Only the consumer writes the deck.
+      const windowSize = ipadDeck ? 2 : 3
+      const pending = new Map<number, Promise<string | null>>()
+      let nextPage = 0
+      for (let idx = 0; idx < total && !cancelled(); idx++) {
+        while (nextPage < total && pending.size < windowSize && !cancelled()) {
+          const index = nextPage++
+          pending.set(index, preparePage(index).catch((error) => {
+            pageErrors[index] = error instanceof Error ? error.message : String(error)
+            return null
+          }))
+        }
+        const html = await pending.get(idx)
+        pending.delete(idx)
         if (cancelled()) break
         if (html && html.length > 0) {
           htmlByIndex[idx] = html
@@ -3053,6 +3070,8 @@ async function executeTool(
           }
         }
         await flushLanded()
+        // Only failed conversions need the original HTML for the retry pass.
+        if (doneFlags[idx]) htmlByIndex[idx] = null
       }
       if (!cancelled()) await flushLanded() // Finalize
 

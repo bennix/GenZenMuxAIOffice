@@ -265,15 +265,53 @@ describe('generate_deck lands pages while generating + retries', () => {
     },
   })
 
-  it('publishes each completed page before requesting the next page', async () => {
-    const { access, getPages } = makeAccess()
+  it('bounds lookahead and commits out-of-order responses in page order', async () => {
+    const { access, getPages, landOrder, genPageCalls } = makeAccess()
     const generate = access.generatePageCloud!
+    let releaseFirst!: () => void
+    const first = new Promise<void>((resolve) => { releaseFirst = resolve })
     access.generatePageCloud = async (args) => {
-      expect(getPages()).toBe(args.pageIndex - 1)
-      return generate(args)
+      const result = await generate(args)
+      if (args.pageIndex === 1) await first
+      return result
     }
-    await createSlidesSkill(access).executeTool(deckCall(3))
-    expect(getPages()).toBe(3)
+    const run = createSlidesSkill(access).executeTool(deckCall(5))
+    await vi.waitFor(() => expect(genPageCalls).toEqual([1, 2, 3]))
+    expect(getPages()).toBe(0)
+    releaseFirst()
+    await run
+    expect(landOrder.map(page => page.match(/PAGE(\d+)/)?.[1])).toEqual(['1','2','3','4','5'])
+  })
+
+  it('cancels both active iPad illustrations without starting another page', async () => {
+    const { access, getPages } = makeAccess()
+    const controller = new AbortController()
+    const requests = new Map<string, () => void>()
+    const generateImage = vi.fn(({ requestId }: { requestId: string }) =>
+      new Promise(resolve => requests.set(requestId, () => resolve({ error: 'cancelled' }))))
+    const aiStreamCancel = vi.fn((id: string) => requests.get(id)?.())
+    vi.stubEnv('VITE_ZENOFFICE_TARGET', 'ipad')
+    vi.stubGlobal('window', { slidesApi: {
+      getAiSettings: async () => ({ provider: 'test', providers: { test: { imageModel: 'mock' } } }),
+      generateImage, aiStreamCancel,
+    } })
+    try {
+      const call = deckCall(5)
+      for (const page of call.input.pages as Record<string, unknown>[]) {
+        Object.assign(page, { display_copy: '内容', image_queries: ['illustration'] })
+      }
+      const run = createSlidesSkill(access).executeTool(call, controller.signal)
+      await vi.waitFor(() => expect(requests.size).toBe(2))
+      controller.abort()
+      await run
+      expect(aiStreamCancel).toHaveBeenCalledTimes(2)
+      expect(generateImage).toHaveBeenCalledTimes(2)
+      expect(getPages()).toBe(0)
+    } finally {
+      controller.abort()
+      vi.unstubAllGlobals()
+      vi.unstubAllEnvs()
+    }
   })
 
   it('regenerates a layout-rejected page with compiler feedback before moving on', async () => {
@@ -287,14 +325,11 @@ describe('generate_deck lands pages while generating + retries', () => {
         rejected = true
         return { ok: false, error: 'Slide layout check failed: Text 1 overflows its card' }
       }
+      expect(repaired).toBe(true)
       return land(...args)
     }
     access.generatePageCloud = async (args) => {
       if (args.brief.includes('Text 1 overflows its card')) repaired = true
-      if (args.pageIndex === 2) {
-        expect(repaired).toBe(true)
-        expect(getPages()).toBe(1)
-      }
       return generate(args)
     }
     await createSlidesSkill(access).executeTool(deckCall(2))

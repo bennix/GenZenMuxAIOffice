@@ -448,6 +448,9 @@ export function fitTextInsideDecorations(
       text.y = shape.y + 2
       text.h = Math.max(1, shape.h - 4)
       text.valign = 'middle'
+      // CSS often centers a badge by setting line-height to its full height.
+      // The PPTX middle anchor already handles this without fixed spacing.
+      if (isSingleLine && (isPill || isCircle || isCompactBadge)) delete text.lineHeight
     }
 
     const shouldCenterX =

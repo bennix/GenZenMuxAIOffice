@@ -234,6 +234,19 @@ describe('2.3 text layout', () => {
     expect(line.runs[0]!.baselineY).toBeGreaterThan(expectedTop)
   })
 
+  it.each(['1', '通勤', '立即预约'])('centers %s independently of oversized exact spacing', (text) => {
+    const baseline = (lineExact: number) => layoutText({
+      body: body({ anchor: 'middle', paragraphs: [
+        { align: 'center', lineExact, runs: [{ text, fontSize: 21 }] },
+      ] }),
+      boxWidthPx: 400,
+      boxHeightPx: 80,
+      metrics: new HeuristicMetrics(),
+      vp,
+    }).lines[0]!.runs[0]!.baselineY
+    expect(baseline(42)).toBeCloseTo(baseline(30), 3)
+  })
+
   it('anchor=top keeps lines at top (no offset)', () => {
     const layout = layoutText({
       body: body({ anchor: 'top', paragraphs: [{ runs: [{ text: 'Hi', fontSize: 18 }] }] }),

@@ -858,8 +858,13 @@ function layoutAll(
     y +=
       ptToPx(p.spaceBefore ?? 0, scale) +
       (p.spaceBeforePct ? singleH * (p.spaceBeforePct / 100) : 0)
+    // Older generated badges used the CSS container height as exact line spacing.
+    // Split the excess leading evenly around the glyphs of a centered single line.
+    const centeredLabel = body.anchor === 'middle' && body.paragraphs.length === 1 &&
+      laid.length === 1 && p.lineExact != null && !hasBullet
     laid.forEach((ln, li) => {
-      const baseline = y + ln.ascent
+      const leading = centeredLabel ? Math.max(0, ln.height - ln.ascent - ln.descent) : 0
+      const baseline = y + ln.ascent + leading / 2
       const lineWidth = ln.runs.reduce((acc, r) => acc + r.widthPx, 0)
       // Without a bullet the first line adds indent (positive or negative); with a bullet
       // the body starts at marL, pushed right when the glyph overflows the hanging indent
