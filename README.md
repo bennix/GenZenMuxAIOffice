@@ -1,18 +1,18 @@
 # ZenOffice
 
-> **License / 许可:** Original code authored by bennix: **GPL-3.0-only**.
+> **License / 许可:** Original code authored by bennix: **MITNC-1.0**.
 > Upstream and third-party material retain their original terms and notices.
 > See [LICENSE](LICENSE) and [LICENSING.md](LICENSING.md) for the current licensing scope.
 
-**The world's first full-featured open-source AI Office suite.**
+**ZenOffice · AI Office suite**
 
-[![License: GPL-3.0-only](https://img.shields.io/github/license/bennix/GenZenMuxAIOffice)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/bennix/GenZenMuxAIOffice)](https://github.com/bennix/GenZenMuxAIOffice/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/bennix/GenZenMuxAIOffice/total)](https://github.com/bennix/GenZenMuxAIOffice/releases)
 [![GitHub stars](https://img.shields.io/github/stars/bennix/GenZenMuxAIOffice?style=flat)](https://github.com/bennix/GenZenMuxAIOffice/stargazers)
 ![Platforms: macOS | Windows | Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
 
-ZenOffice is a free, open-source alternative to Microsoft Office for macOS,
+ZenOffice is a free, source-available alternative to Microsoft Office for macOS,
 Windows, and Linux, built around AI editing as a first-class workflow rather
 than a bolted-on chat box. It opens and saves the real Microsoft Office
 formats — Word (`.docx`), Excel (`.xlsx`), PowerPoint (`.pptx`) — and edits
@@ -23,7 +23,7 @@ layer.
 This repository is a derivative of the upstream
 [`genspark-ai/genoffice`](https://github.com/genspark-ai/genoffice) project and
 preserves the upstream Apache-2.0 terms and notices. Original code authored by
-bennix in this branch is GPL-3.0-only (see LICENSING.md). This branch replaces the AI integration with
+bennix in this branch is MITNC-1.0 (see LICENSING.md). This branch replaces the AI integration with
 ZenMux, adds encrypted local API-key/model settings, cross-editor AI workflows
 and source-preserving message copy, expands equations, Mermaid, review and
 spreadsheet-analysis features, and provides rebuilt macOS, Windows, Ubuntu DEB, and Linux RPM releases.
@@ -66,7 +66,7 @@ Fedora、RHEL、Rocky Linux、AlmaLinux 与 openSUSE x86_64 用户可下载
 [zenoffice-0.6.109.x86_64.rpm](https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.109/zenoffice-0.6.109.x86_64.rpm)。
 AI 功能依赖网络，网络或代理状态可能影响可用性、速度与生成结果。
 
-[![Meet ZenOffice — the world's first full-featured open-source AI Office (video)](https://img.youtube.com/vi/B2pLdMX95v4/maxresdefault.jpg)](https://www.youtube.com/watch?v=B2pLdMX95v4)
+[![Meet ZenOffice (video)](https://img.youtube.com/vi/B2pLdMX95v4/maxresdefault.jpg)](https://www.youtube.com/watch?v=B2pLdMX95v4)
 
 [Watch the demo video on YouTube](https://www.youtube.com/watch?v=B2pLdMX95v4)
 
@@ -124,7 +124,7 @@ AI 功能依赖网络，网络或代理状态可能影响可用性、速度与�
 - **Agent tools built in** — web/image search, image generation, media analysis.
 - **Light / dark / system themes.**
 - **macOS, Windows, Linux.**
-- **Free & open-source (Apache-2.0).**
+- **Free of charge.** See [licensing scope](LICENSING.md) for original and upstream terms.
 
 ## Download
 
@@ -250,8 +250,8 @@ editor didn't touch survives the round trip untouched.
 ## FAQ
 
 **Is ZenOffice free?**
-Yes. ZenOffice is free and open-source. Original code authored by bennix is
-GPL-3.0-only; upstream and third-party components retain their own terms. There is no
+Yes. ZenOffice is free of charge. Original code authored by bennix is
+MITNC-1.0; upstream and third-party components retain their own terms. There is no
 trial, no paid tier for the apps themselves.
 
 **Can ZenOffice open Microsoft Word, Excel, and PowerPoint files?**
@@ -310,16 +310,16 @@ Caladea, Noto CJK subsets) are OFL/Apache.
 
 ### Dual Licensing
 
-- **Open Source**: Original code authored by Xu Zhiping (bennix) is licensed under **GNU General Public License v3.0 only (GPL-3.0-only)** for personal, academic, open-source, and commercial usage, subject to the applicable GPL terms. See [LICENSE](LICENSE) and [LICENSING.md](LICENSING.md).
-- **Commercial License**: For enterprise deployment, SaaS embedding, or proprietary integration where you seek permission beyond the GPL terms for code Xu Zhiping has the right to license, please contact [macdevsh@gmail.com](mailto:macdevsh@gmail.com) to discuss a separate commercial license agreement.
+- **Source available**: Independent work by Xu Zhiping (bennix) is covered by **MITNC-1.0** subject to its scope and exclusions. See [LICENSE](LICENSE) and [LICENSING.md](LICENSING.md).
+- **Commercial License**: For enterprise deployment, SaaS embedding, or proprietary integration where you seek permission beyond the MITNC-1.0 terms for code Xu Zhiping has the right to license, please contact [macdevsh@gmail.com](mailto:macdevsh@gmail.com) to discuss a separate commercial license agreement.
 
-The GPL permits commercial use; enterprise or SaaS use alone does not require a commercial license. A separate commercial agreement applies only when agreed in writing and only to rights the licensor controls. Upstream and third-party code, dependencies, assets, and separately licensed directories retain their own terms; this offer does not grant proprietary rights to them or waive their requirements.
+MITNC-1.0 allows commercial use by eligible users under its terms. Enterprise or SaaS use alone does not require a separate commercial license. A separate commercial agreement applies only when agreed in writing and only to rights the licensor controls. Upstream and third-party code, dependencies, assets, and separately licensed directories retain their own terms; this offer does not grant proprietary rights to them or waive their requirements.
 
-Original code authored by bennix is licensed under [GPL-3.0-only](LICENSE).
+Original code authored by bennix is licensed under [MITNC-1.0](LICENSE).
 See [LICENSING.md](LICENSING.md) for scope. Upstream GenOffice code retains its
 [Apache-2.0 terms and copyright notice](LICENSES/previous-root-LICENSE.txt).
 The upstream `ee/` directory retains the separate terms stated in
-[its license](ee/LICENSE); this GPL declaration does not relicense that directory.
+[its license](ee/LICENSE); this MITNC declaration does not relicense that directory.
 
 The upstream GenOffice and Genspark names and logos are trademarks of
 Mainfunc, Inc. ZenOffice uses its own name and visual identity for this
