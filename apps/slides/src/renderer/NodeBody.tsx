@@ -34,7 +34,10 @@ import { nodeOriginOffset, textFlips } from './node-transform'
 
 const GroupFlips = React.createContext({ flipH: false, flipV: false })
 
-export function GroupContents({ node, children }: React.PropsWithChildren<{ node: GroupRenderNode }>) {
+export function GroupContents({
+  node,
+  children,
+}: React.PropsWithChildren<{ node: GroupRenderNode }>) {
   const flips = textFlips(React.useContext(GroupFlips), node.box)
   const x = node.box.w / 2
   const y = node.box.h / 2
@@ -44,7 +47,9 @@ export function GroupContents({ node, children }: React.PropsWithChildren<{ node
         <Group name="camera" x={x} y={y} offsetX={x} offsetY={y} rotation={node.cameraRollDeg}>
           {children}
         </Group>
-      ) : children}
+      ) : (
+        children
+      )}
     </GroupFlips.Provider>
   )
 }
@@ -444,7 +449,9 @@ export const NodeBody = React.memo(function NodeBody({
         >
           {labels}
         </Group>
-      ) : labels}
+      ) : (
+        labels
+      )}
     </>
   )
 })

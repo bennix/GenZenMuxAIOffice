@@ -72,13 +72,15 @@ type WriteText = (
 // addresses a single paragraph or styled run inside it.
 export function slotCapacities(layout: GordenPage) {
   const counts = new Map<number, number>()
-  for (const { address: { shape_id } } of layout.text_slots)
+  for (const {
+    address: { shape_id },
+  } of layout.text_slots)
     counts.set(shape_id, (counts.get(shape_id) ?? 0) + 1)
-  return layout.text_slots.map(s => {
+  return layout.text_slots.map((s) => {
     if (!s.chars_per_line) return s.max_chars
     const lines = s.wrap === false ? 1 : s.max_lines || 1
     const count = counts.get(s.address.shape_id)!
-    const capacity = s.chars_per_line * lines / count
+    const capacity = (s.chars_per_line * lines) / count
     // A one-line slot in a multi-paragraph box still gets its own line.
     const share = s.address.run == null ? Math.max(s.chars_per_line, capacity) : capacity
     return Math.max(1, Math.floor(Math.min(s.max_chars || share, share)))
@@ -137,7 +139,9 @@ export async function fillLayout(
       const line = layout.text_slots[j]!.chars_per_line
       const width = t.split(/\r?\n|\v/).reduce((sum, part, index) => {
         const start = index && line ? Math.max(index, Math.ceil(sum / line)) * line : sum
-        return start + Array.from(part).reduce((n, ch) => n + (ch.charCodeAt(0) <= 127 ? 0.5 : 1), 0)
+        return (
+          start + Array.from(part).reduce((n, ch) => n + (ch.charCodeAt(0) <= 127 ? 0.5 : 1), 0)
+        )
       }, 0)
       return capacity && width > capacity ? [j + 1] : []
     })

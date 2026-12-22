@@ -461,21 +461,26 @@ export function layoutText(input: TextLayoutInput): RenderTextLayout {
 
   if (body.vert) {
     const vert = body.vert
-    const buildVertical = (fontScale: number) => layoutTextVertical(
-      body,
-      vert,
-      availWidth,
-      availHeight,
-      insets,
-      wrap,
-      metrics,
-      vp.scale,
-      fontScale,
-    )
-    let result = buildVertical(body.autofit === 'shrink' ? body.fontScale ?? 1 : 1)
+    const buildVertical = (fontScale: number) =>
+      layoutTextVertical(
+        body,
+        vert,
+        availWidth,
+        availHeight,
+        insets,
+        wrap,
+        metrics,
+        vp.scale,
+        fontScale,
+      )
+    let result = buildVertical(body.autofit === 'shrink' ? (body.fontScale ?? 1) : 1)
     if (body.autofit === 'shrink') {
       for (const [step] of SHRINK_STEPS) {
-        if (result.contentWidth <= availWidth && result.layout.lines.every(line => line.height <= availHeight)) break
+        if (
+          result.contentWidth <= availWidth &&
+          result.layout.lines.every((line) => line.height <= availHeight)
+        )
+          break
         if (step < result.layout.fontScale) result = buildVertical(step)
       }
     }
@@ -498,9 +503,12 @@ export function layoutText(input: TextLayoutInput): RenderTextLayout {
   // advance. It is not visible ink and must not trigger another shrink step.
   const fits = (r: typeof result) =>
     r.contentHeight <= availHeight + 0.5 &&
-    r.lines.every(line => line.runs.every(run =>
-      run.x >= -0.5 && run.x + run.widthPx - (run.justifyExtraPx ?? 0) <= availWidth + 0.5,
-    ))
+    r.lines.every((line) =>
+      line.runs.every(
+        (run) =>
+          run.x >= -0.5 && run.x + run.widthPx - (run.justifyExtraPx ?? 0) <= availWidth + 0.5,
+      ),
+    )
   if (body.autofit === 'shrink' && !fits(result)) {
     for (const [fs, red] of SHRINK_STEPS) {
       if (fs >= storedScale - 1e-6) continue
@@ -585,7 +593,6 @@ function layoutTextVertical(
   scale: number,
   fontScale: number,
 ): { layout: RenderTextLayout; contentWidth: number } {
-
   interface Col {
     runs: GlyphRun[] // baselineY fixed relative to column top; x parked at 0, backfilled by column position in pass two
     usedH: number
@@ -789,7 +796,10 @@ function layoutTextVertical(
     }
   })
 
-  return { layout: { lines, insets, anchor, fontScale, contentHeight, wrap, vert }, contentWidth: contentW }
+  return {
+    layout: { lines, insets, anchor, fontScale, contentHeight, wrap, vert },
+    contentWidth: contentW,
+  }
 }
 
 /** Paragraph horizontal alignment → line x offset (center/right; justify treated as left for now). */
@@ -863,13 +873,18 @@ function layoutAll(
     // In a fixed, shrink-to-fit box, outer paragraph spacing does not
     // separate lines. Counting it can force a one-line heading to 25%.
     if (body.autofit !== 'shrink' || body.spaceAtEdges || p !== body.paragraphs[0]) {
-      y += ptToPx(p.spaceBefore ?? 0, scale) +
+      y +=
+        ptToPx(p.spaceBefore ?? 0, scale) +
         (p.spaceBeforePct ? singleH * (p.spaceBeforePct / 100) : 0)
     }
     // Older generated badges used the CSS container height as exact line spacing.
     // Split the excess leading evenly around the glyphs of a centered single line.
-    const centeredLabel = body.anchor === 'middle' && body.paragraphs.length === 1 &&
-      laid.length === 1 && p.lineExact != null && !hasBullet
+    const centeredLabel =
+      body.anchor === 'middle' &&
+      body.paragraphs.length === 1 &&
+      laid.length === 1 &&
+      p.lineExact != null &&
+      !hasBullet
     laid.forEach((ln, li) => {
       const leading = centeredLabel ? Math.max(0, ln.height - ln.ascent - ln.descent) : 0
       const baseline = y + ln.ascent + leading / 2
@@ -946,8 +961,13 @@ function layoutAll(
       })
       y += ln.height
     })
-    if (body.autofit !== 'shrink' || body.spaceAtEdges || p !== body.paragraphs[body.paragraphs.length - 1]) {
-      y += ptToPx(p.spaceAfter ?? 0, scale) + (p.spaceAfterPct ? singleH * (p.spaceAfterPct / 100) : 0)
+    if (
+      body.autofit !== 'shrink' ||
+      body.spaceAtEdges ||
+      p !== body.paragraphs[body.paragraphs.length - 1]
+    ) {
+      y +=
+        ptToPx(p.spaceAfter ?? 0, scale) + (p.spaceAfterPct ? singleH * (p.spaceAfterPct / 100) : 0)
     }
   }
   return { lines: outLines, contentHeight: y }

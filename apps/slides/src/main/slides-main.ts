@@ -1,5 +1,12 @@
 import { installAdaptiveAiNetwork } from '@genoffice/electron-utils'
-import { availablePages, buildGorden, listTemplates, prepareGordenSource, previewPath, templateBytes } from './gorden'
+import {
+  availablePages,
+  buildGorden,
+  listTemplates,
+  prepareGordenSource,
+  previewPath,
+  templateBytes,
+} from './gorden'
 import type { GordenFill } from '../shared/gorden'
 import { readDeck, publishDeck, importDeckAsset } from '../../../../packages/slides/src/index'
 import type { SourceDeckRequest, SourceDeckResult } from '../shared/source-deck'
@@ -990,10 +997,12 @@ export function registerSlidesIpc(): void {
   }
   ipcMain.handle('slides:gorden-list', listTemplates)
   ipcMain.handle('slides:gorden-preview', (_e, slug: string) =>
-    nativeImage.createFromPath(previewPath(slug)).resize({ width: 720 }).toDataURL())
+    nativeImage.createFromPath(previewPath(slug)).resize({ width: 720 }).toDataURL(),
+  )
   ipcMain.handle('slides:gorden-pick', async (e) => {
     const r = await showOpenDialogWithMemory(dialog, dialogParent(), {
-      properties: ['openFile'], filters: [{ name: 'PowerPoint', extensions: ['pptx'] }],
+      properties: ['openFile'],
+      filters: [{ name: 'PowerPoint', extensions: ['pptx'] }],
     })
     const file = r.filePaths[0]
     if (r.canceled || !file || !/\.pptx$/i.test(file)) return null
@@ -1004,34 +1013,44 @@ export function registerSlidesIpc(): void {
     return { slug, name: basename(file).slice(0, -5), count }
   })
   ipcMain.handle('slides:gorden-layouts', async (e, slug: string) =>
-    availablePages(slug, await readTemplate(e.sender, slug)))
-  const liveDrafts = new WeakMap<Session, {
-    path: string
-    source: Awaited<ReturnType<typeof prepareGordenSource>>
-  }>()
-  ipcMain.handle('slides:gorden-create', async (
-    e, slug: string, fitWidthPx: number, title: string, fills?: GordenFill[],
-  ) => {
-    const previous = sessions.get(e.sender.id)
-    const template = await readTemplate(e.sender, slug)
-    const source = fills ? await prepareGordenSource(slug, template) : undefined
-    const bytes = fills ? await buildGorden(slug, template, fills, source?.pages) : template
-    const opened = await openPptx(bytes)
-    const slides = buildAllRenderSlides(opened, fitWidthPx)
-    if (!slides.length || (fills && slides.length !== fills.length))
-      throw new Error('Gorden slide count mismatch')
-    if (e.sender.isDestroyed() || sessions.get(e.sender.id) !== previous)
-      throw new Error('Presentation changed during generation')
-    const next: Session = { path: '', opened, fitWidthPx, undoStack: [], redoStack: [] }
-    await saveDraftAfterGenerate(e.sender, next, bytes, 'replace', title)
-    if (!next.path) throw new Error('Cannot save a new PPTX draft')
-    if (e.sender.isDestroyed() || sessions.get(e.sender.id) !== previous)
-      throw new Error('Presentation changed during generation')
-    carryHistoryForReplacement(previous, next)
-    sessions.set(e.sender.id, next)
-    if (source) liveDrafts.set(next, { path: next.path, source })
-    return { path: next.path, slides, size: opened.deck.size, defaultFont: deckDefaultFont(opened) }
-  })
+    availablePages(slug, await readTemplate(e.sender, slug)),
+  )
+  const liveDrafts = new WeakMap<
+    Session,
+    {
+      path: string
+      source: Awaited<ReturnType<typeof prepareGordenSource>>
+    }
+  >()
+  ipcMain.handle(
+    'slides:gorden-create',
+    async (e, slug: string, fitWidthPx: number, title: string, fills?: GordenFill[]) => {
+      const previous = sessions.get(e.sender.id)
+      const template = await readTemplate(e.sender, slug)
+      const source = fills ? await prepareGordenSource(slug, template) : undefined
+      const bytes = fills ? await buildGorden(slug, template, fills, source?.pages) : template
+      const opened = await openPptx(bytes)
+      const slides = buildAllRenderSlides(opened, fitWidthPx)
+      if (!slides.length || (fills && slides.length !== fills.length))
+        throw new Error('Gorden slide count mismatch')
+      if (e.sender.isDestroyed() || sessions.get(e.sender.id) !== previous)
+        throw new Error('Presentation changed during generation')
+      const next: Session = { path: '', opened, fitWidthPx, undoStack: [], redoStack: [] }
+      await saveDraftAfterGenerate(e.sender, next, bytes, 'replace', title)
+      if (!next.path) throw new Error('Cannot save a new PPTX draft')
+      if (e.sender.isDestroyed() || sessions.get(e.sender.id) !== previous)
+        throw new Error('Presentation changed during generation')
+      carryHistoryForReplacement(previous, next)
+      sessions.set(e.sender.id, next)
+      if (source) liveDrafts.set(next, { path: next.path, source })
+      return {
+        path: next.path,
+        slides,
+        size: opened.deck.size,
+        defaultFont: deckDefaultFont(opened),
+      }
+    },
+  )
 
   // Only accept appends to a new draft created in this very tab. The argument
   // is an identity check, never a file path to open or write.

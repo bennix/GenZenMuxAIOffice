@@ -1104,9 +1104,13 @@ function parseTextBody(txBody: any, ctx: ParseContext, phChain: TextStyleLevels[
   const lnSpcReduction = nafAttr('@_lnSpcReduction')
   const warp = bodyPr['a:prstTxWarp']
   const preset = warp?.['@_prst']
-  const arch = preset === 'textArchUp' || preset === 'textArchDown'
-    ? { down: preset === 'textArchDown', angleDeg: (parseAvLst(warp['a:avLst'])?.adj ?? 10800000) / 60000 }
-    : undefined
+  const arch =
+    preset === 'textArchUp' || preset === 'textArchDown'
+      ? {
+          down: preset === 'textArchDown',
+          angleDeg: (parseAvLst(warp['a:avLst'])?.adj ?? 10800000) / 60000,
+        }
+      : undefined
   const vertRaw = bodyPr['@_vert']
   const vert: TextBody['vert'] =
     vertRaw === 'eaVert' || vertRaw === 'vert' || vertRaw === 'vert270' || vertRaw === 'wordArtVert'

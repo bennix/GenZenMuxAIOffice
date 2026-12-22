@@ -263,8 +263,11 @@ describe('parseGroup document order', () => {
   it('resolves grpFill and retains hidden shapes and WordArt for round trips', () => {
     const child = MAKE_SP(1, 1, 80, 40)
       .replace('</p:spPr>', '<a:grpFill/></p:spPr>')
-      .replace('<a:bodyPr/>', '<a:bodyPr><a:prstTxWarp prst="textArchDown"><a:avLst>' +
-        '<a:gd name="adj" fmla="val 2700000"/></a:avLst></a:prstTxWarp></a:bodyPr>')
+      .replace(
+        '<a:bodyPr/>',
+        '<a:bodyPr><a:prstTxWarp prst="textArchDown"><a:avLst>' +
+          '<a:gd name="adj" fmla="val 2700000"/></a:avLst></a:prstTxWarp></a:bodyPr>',
+      )
     const hidden = MAKE_SP(1, 2, 3, 4).replace('id="2"', 'id="3" hidden="1"')
     const slideXml = `<p:sld ${SLIDE_NS}><p:cSld><p:spTree><p:nvGrpSpPr/><p:grpSpPr/>
       <p:grpSp><p:nvGrpSpPr/><p:grpSpPr><a:solidFill><a:prstClr val="white"/></a:solidFill>

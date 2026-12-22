@@ -740,7 +740,11 @@ const TOOLS: AgentToolDef[] = [
             properties: {
               title: { type: 'string', description: 'Page title' },
               type: { type: 'string', description: 'cover|content|data|closing' },
-              display_copy: { type: 'string', description: 'Final audience-facing body or subtitle only, without layout instructions or field labels.' },
+              display_copy: {
+                type: 'string',
+                description:
+                  'Final audience-facing body or subtitle only, without layout instructions or field labels.',
+              },
               brief: {
                 type: 'string',
                 description:
@@ -758,7 +762,12 @@ const TOOLS: AgentToolDef[] = [
                   "English image-search keywords for this page's image slots (one per slot; [] for no images)",
               },
             },
-            required: ['title', 'brief', 'layout', ...(import.meta.env?.VITE_ZENOFFICE_TARGET === 'ipad' ? ['display_copy'] : [])],
+            required: [
+              'title',
+              'brief',
+              'layout',
+              ...(import.meta.env?.VITE_ZENOFFICE_TARGET === 'ipad' ? ['display_copy'] : []),
+            ],
           },
         },
       },
@@ -856,7 +865,11 @@ const TOOLS: AgentToolDef[] = [
             properties: {
               title: { type: 'string', description: 'Page title' },
               type: { type: 'string', description: 'cover|content|data|closing' },
-              display_copy: { type: 'string', description: 'Final audience-facing body or subtitle only, without layout instructions or field labels.' },
+              display_copy: {
+                type: 'string',
+                description:
+                  'Final audience-facing body or subtitle only, without layout instructions or field labels.',
+              },
               brief: {
                 type: 'string',
                 description: 'Page content description (use real data/facts)',
@@ -869,7 +882,12 @@ const TOOLS: AgentToolDef[] = [
                   "English image-search keywords for this page's image slots (the system searches internally and fills real URLs back); if you already know real http(s) URLs pass them directly (respected, not re-searched); [] for no images",
               },
             },
-            required: ['title', 'brief', 'layout', ...(import.meta.env?.VITE_ZENOFFICE_TARGET === 'ipad' ? ['display_copy'] : [])],
+            required: [
+              'title',
+              'brief',
+              'layout',
+              ...(import.meta.env?.VITE_ZENOFFICE_TARGET === 'ipad' ? ['display_copy'] : []),
+            ],
           },
         },
         insert_mode: {
@@ -2437,7 +2455,7 @@ async function executeTool(
 
     case 'plan_deck': {
       const coreHook = String(call.input.core_hook ?? '').trim()
-      let style = String(call.input.style ?? '').trim()
+      const style = String(call.input.style ?? '').trim()
       const pages = Array.isArray(call.input.pages) ? call.input.pages : []
       if (!coreHook || !style || pages.length === 0) {
         return fail(t('aiFailPlan'), 'plan_deck requires core_hook + style + non-empty pages')
@@ -2639,8 +2657,13 @@ async function executeTool(
           template = await access.gorden.choose(topic || coreHook)
           if (template) {
             layouts = await access.gorden.layouts(template.slug)
-            if (!layouts.length) return fail(t('aiFailGenDeck'), '该模板没有可填充的文字页，请切换模板或使用原创设计。')
-            styleSkill = 'Gorden PPT · ' + template.name + '. Preserve template layout, colors and type sizes.'
+            if (!layouts.length)
+              return fail(
+                t('aiFailGenDeck'),
+                '该模板没有可填充的文字页，请切换模板或使用原创设计。',
+              )
+            styleSkill =
+              'Gorden PPT · ' + template.name + '. Preserve template layout, colors and type sizes.'
           }
         } catch (err) {
           return fail(t('aiFailGenDeck'), String(err))
@@ -2688,7 +2711,8 @@ async function executeTool(
       const planFromTopic = pages.length === 0
       if (planFromTopic) {
         const approx = approxForProgress
-        if (template && approx > 100) return fail(t('aiFailGenDeck'), 'Gorden PPT 支持一次生成 1 到 100 页。')
+        if (template && approx > 100)
+          return fail(t('aiFailGenDeck'), 'Gorden PPT 支持一次生成 1 到 100 页。')
         if (!topic || !approx) {
           return fail(
             t('aiFailGenDeck'),
@@ -2714,9 +2738,23 @@ async function executeTool(
           if (cancelled()) return cancelResult(0, approx)
           const count = Math.min(PLAN_BATCH, approx - planned)
           const r = await access.planDeckOutline({
-            ...(template ? { templateLayouts: JSON.stringify(layouts.map(l => ({
-              layout: l.slide_number, role: l.role, description: l.layout, slots: l.text_slots.length,
-            }))) + ' Overall page count ' + approx + '. Start at ' + (planned + 1) } : {}),
+            ...(template
+              ? {
+                  templateLayouts:
+                    JSON.stringify(
+                      layouts.map((l) => ({
+                        layout: l.slide_number,
+                        role: l.role,
+                        description: l.layout,
+                        slots: l.text_slots.length,
+                      })),
+                    ) +
+                    ' Overall page count ' +
+                    approx +
+                    '. Start at ' +
+                    (planned + 1),
+                }
+              : {}),
             topic,
             count,
             startPage: planned + 1,
@@ -2772,16 +2810,22 @@ async function executeTool(
       }
 
       if (template && access.gorden) {
-        const titles = pages.map(p => String(p.title ?? ''))
+        const titles = pages.map((p) => String(p.title ?? ''))
         const total = pages.length
         let landed = 0
         let draft: string | undefined
         const warnings: number[] = []
         const progress = (status: 'running' | 'done' | 'error', summary: string) =>
           access.onProgress?.({
-            stage: 'pages', label: 'Gorden PPT · ' + template!.name, status, summary,
-            done: landed, total, pages: titles.map((title, i) => ({
-              title, status: i < landed ? 'done' : i === landed && status !== 'done' ? status : 'pending',
+            stage: 'pages',
+            label: 'Gorden PPT · ' + template!.name,
+            status,
+            summary,
+            done: landed,
+            total,
+            pages: titles.map((title, i) => ({
+              title,
+              status: i < landed ? 'done' : i === landed && status !== 'done' ? status : 'pending',
             })),
           })
         let failure = ''
@@ -2793,11 +2837,22 @@ async function executeTool(
             if (cancelled()) break
             progress('running', t('aiStagePageRunning', { n: i + 1, total }))
             const layout = layoutFor(layouts, page, i, total)
-            const r = await fillLayout(layout, { topic, context: pageContext, ...page },
-              titles, i, access.gorden.write, signal)
+            const r = await fillLayout(
+              layout,
+              { topic, context: pageContext, ...page },
+              titles,
+              i,
+              access.gorden.write,
+              signal,
+            )
             if (cancelled()) break
             if (draft) await access.gorden.append(draft, i, r.fill)
-            else draft = await access.gorden.create(template.slug, titles[0] || topic || template.name, r.fill)
+            else
+              draft = await access.gorden.create(
+                template.slug,
+                titles[0] || topic || template.name,
+                r.fill,
+              )
             landed++
             if (r.long) warnings.push(i + 1)
           }
@@ -2821,7 +2876,12 @@ async function executeTool(
         if (cancelled()) {
           const stopped = cancelResult(landed, total)
           progress('done', stopped.summary)
-          access.onProgress?.({ stage: 'done', total: landed, summary: stopped.summary, stopped: true })
+          access.onProgress?.({
+            stage: 'done',
+            total: landed,
+            summary: stopped.summary,
+            stopped: true,
+          })
           return stopped
         }
         if (state) {
@@ -2834,8 +2894,14 @@ async function executeTool(
         const summary = t('aiSumDeckGenerated', { done: total, total })
         progress('done', summary)
         access.onProgress?.({ stage: 'done', total, summary })
-        const note = warnings.length ? ' Tell the user to review text fit on pages ' + warnings.join(', ') + '.' : ''
-        return { mutated: true, summary, output: 'Created ' + total + ' editable slides using ' + template.name + '.' + note }
+        const note = warnings.length
+          ? ' Tell the user to review text fit on pages ' + warnings.join(', ') + '.'
+          : ''
+        return {
+          mutated: true,
+          summary,
+          output: 'Created ' + total + ' editable slides using ' + template.name + '.' + note,
+        }
       }
 
       // ── Step 1.5: in-tool image search —
@@ -2846,8 +2912,15 @@ async function executeTool(
       const imageSettings = ipadDeck ? await window.slidesApi.getAiSettings() : undefined
       const imageModel = imageSettings?.providers[imageSettings.provider]?.imageModel?.trim()
       if (ipadDeck) {
-        const missing = pages.findIndex(p => p.type !== 'cover' && (typeof p.display_copy !== 'string' || !p.display_copy.trim()))
-        if (missing >= 0) return fail(t('aiFailGenDeck'), `Page ${missing + 1} needs audience-facing display_copy. Supply display_copy for each content page and resubmit the plan. Keep production instructions in brief.`)
+        const missing = pages.findIndex(
+          (p) =>
+            p.type !== 'cover' && (typeof p.display_copy !== 'string' || !p.display_copy.trim()),
+        )
+        if (missing >= 0)
+          return fail(
+            t('aiFailGenDeck'),
+            `Page ${missing + 1} needs audience-facing display_copy. Supply display_copy for each content page and resubmit the plan. Keep production instructions in brief.`,
+          )
       }
       if (access.searchImages && !imageModel) {
         const isUrl = (s: string) => /^https?:\/\//i.test(s)
@@ -3068,7 +3141,12 @@ async function executeTool(
             let r = await access.generateFromHtml!([html], m, deckName)
             // Repeating the same invalid HTML cannot fix typography or overflow.
             // Feed the compiler's concrete findings into one bounded regeneration.
-            if (!ipadDeck && !r.ok && r.error?.includes('Slide layout check failed') && !cancelled()) {
+            if (
+              !ipadDeck &&
+              !r.ok &&
+              r.error?.includes('Slide layout check failed') &&
+              !cancelled()
+            ) {
               const repaired = await genOne(pages[nextToLand], nextToLand + 1, r.error)
               if (cancelled()) return
               if (repaired) {
@@ -3117,16 +3195,41 @@ async function executeTool(
         let pageIllustration = ''
         const plan = pages[idx]
         const queries = Array.isArray(plan.image_queries) ? plan.image_queries.map(String) : []
-        if (imageModel && !queries.some(q => /^https?:\/\//i.test(q)) &&
-            (idx === 0 || queries.length || /配图|插画|主视觉|产品图|illustration|hero image/i.test(String(plan.brief)))) {
-          access.onProgress?.({ stage: 'images', label: t('aiStageImages'), done: idx, total, status: 'running', summary: `正在为第 ${idx + 1} 页生成配图 · ${imageModel}` })
+        if (
+          imageModel &&
+          !queries.some((q) => /^https?:\/\//i.test(q)) &&
+          (idx === 0 ||
+            queries.length ||
+            /配图|插画|主视觉|产品图|illustration|hero image/i.test(String(plan.brief)))
+        ) {
+          access.onProgress?.({
+            stage: 'images',
+            label: t('aiStageImages'),
+            done: idx,
+            total,
+            status: 'running',
+            summary: `正在为第 ${idx + 1} 页生成配图 · ${imageModel}`,
+          })
           const requestId = crypto.randomUUID()
           const stopImage = () => void window.slidesApi.aiStreamCancel(requestId)
           signal?.addEventListener('abort', stopImage, { once: true })
           try {
-            const image = await window.slidesApi.generateImage({ requestId, model: imageModel, aspectRatio: '3:2',
-              prompt: [topic, plan.title, plan.brief, ...queries, '仅生成与本页主题对应的主视觉图片，无标题、正文或版式说明。'].filter(Boolean).join('\n') })
-            if (image.base64) pageIllustration = `data:${image.mime || 'image/png'};base64,${image.base64}`
+            const image = await window.slidesApi.generateImage({
+              requestId,
+              model: imageModel,
+              aspectRatio: '3:2',
+              prompt: [
+                topic,
+                plan.title,
+                plan.brief,
+                ...queries,
+                '仅生成与本页主题对应的主视觉图片，无标题、正文或版式说明。',
+              ]
+                .filter(Boolean)
+                .join('\n'),
+            })
+            if (image.base64)
+              pageIllustration = `data:${image.mime || 'image/png'};base64,${image.base64}`
             else if (image.url && /^https:\/\//i.test(image.url)) pageIllustration = image.url
             else throw Error(image.error || '模型未返回图片')
           } catch (error) {
@@ -3137,7 +3240,11 @@ async function executeTool(
           if (cancelled()) return null
         }
         return ipadDeck
-          ? ipadPlanSlide(plan, pageIllustration || queries.find(q => /^https:\/\//i.test(q)) || '', styleSkill)
+          ? ipadPlanSlide(
+              plan,
+              pageIllustration || queries.find((q) => /^https:\/\//i.test(q)) || '',
+              styleSkill,
+            )
           : genOne(plan, idx + 1)
       }
 
@@ -3148,10 +3255,13 @@ async function executeTool(
       for (let idx = 0; idx < total && !cancelled(); idx++) {
         while (nextPage < total && pending.size < windowSize && !cancelled()) {
           const index = nextPage++
-          pending.set(index, preparePage(index).catch((error) => {
-            pageErrors[index] = error instanceof Error ? error.message : String(error)
-            return null
-          }))
+          pending.set(
+            index,
+            preparePage(index).catch((error) => {
+              pageErrors[index] = error instanceof Error ? error.message : String(error)
+              return null
+            }),
+          )
         }
         const html = await pending.get(idx)
         pending.delete(idx)

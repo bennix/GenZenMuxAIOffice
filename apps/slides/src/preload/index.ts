@@ -182,7 +182,15 @@ const api: SlidesApi = {
   editFill: (op: EditFillOp) => ipcRenderer.invoke('slides:edit-fill', op),
   editStroke: (op: EditStrokeOp) => ipcRenderer.invoke('slides:edit-stroke', op),
   flipElements: (op: FlipElementOp) => ipcRenderer.invoke('slides:flip-elements', op),
-  quickDesign: (op: { slideIndex: number; background: string; color: string; accent: string; font: string; large: boolean; layout?: Pick<BatchEditTransformOp, 'fitWidthPx' | 'items'> }) => ipcRenderer.invoke('slides:quick-design', op),
+  quickDesign: (op: {
+    slideIndex: number
+    background: string
+    color: string
+    accent: string
+    font: string
+    large: boolean
+    layout?: Pick<BatchEditTransformOp, 'fitWidthPx' | 'items'>
+  }) => ipcRenderer.invoke('slides:quick-design', op),
   editBackground: (op: EditBackgroundOp) => ipcRenderer.invoke('slides:edit-background', op),
   insertImage: (slideIndex: number, fitWidthPx: number) =>
     ipcRenderer.invoke('slides:insert-image', slideIndex, fitWidthPx),
@@ -422,7 +430,13 @@ installDocumentDropBridge({
 import { imageShareBridge } from '@genoffice/electron-utils/connect'
 
 contextBridge.exposeInMainWorld('aiNetwork', {
-  fetch: (request: { id: string; url: string; method: string; headers: [string, string][]; body?: Uint8Array }) => ipcRenderer.invoke('ai-network:fetch', request),
+  fetch: (request: {
+    id: string
+    url: string
+    method: string
+    headers: [string, string][]
+    body?: Uint8Array
+  }) => ipcRenderer.invoke('ai-network:fetch', request),
   cancel: (id: string) => ipcRenderer.send('ai-network:cancel', id),
   fetchAsset: (url: string) => ipcRenderer.invoke('ai-network:asset', url),
 })

@@ -3,7 +3,12 @@ import { describe, it, expect, vi } from 'vitest'
 import PptxGenJS from 'pptxgenjs'
 import { openPptx, savePptx } from '@genoffice/pptx-engine'
 import { availablePages, buildGorden, fillPage, prepareGordenSource } from '../src/main/gorden'
-import { layoutFor, originalRequested, rankedTemplates, slotCapacities } from '../src/renderer/ai/gorden'
+import {
+  layoutFor,
+  originalRequested,
+  rankedTemplates,
+  slotCapacities,
+} from '../src/renderer/ai/gorden'
 import { displaySlide, fitTemplateElements } from '../src/main/gorden-display'
 import { createSlidesSkill, type DeckAccess } from '../src/renderer/ai/slides-skill'
 import type { GordenPage } from '../src/shared/gorden'
@@ -69,19 +74,31 @@ function setup() {
 
 describe('Gorden PPT', () => {
   it('shares the available lines between paragraphs of one shape', () => {
-    const page = { ...body, text_slots: [0, 1].map(paragraph => ({
-      ...body.text_slots[0]!, address: { shape_id: 10, paragraph },
-      chars_per_line: 12, max_chars: 56, max_lines: 4,
-    })) }
+    const page = {
+      ...body,
+      text_slots: [0, 1].map((paragraph) => ({
+        ...body.text_slots[0]!,
+        address: { shape_id: 10, paragraph },
+        chars_per_line: 12,
+        max_chars: 56,
+        max_lines: 4,
+      })),
+    }
     expect(slotCapacities(page)).toEqual([24, 24])
     page.text_slots[1]!.address.shape_id = 11
     expect(slotCapacities(page)).toEqual([48, 48])
   })
 
   it('enables native autofit only for the edited shape and keeps its style', () => {
-    for (const prop of ['<a:bodyPr/>', '<a:bodyPr><a:noAutofit/></a:bodyPr>',
-      '<a:bodyPr><a:spAutoFit/></a:bodyPr>', '<a:bodyPr><a:normAutofit/></a:bodyPr>']) {
-      const shape = '<p:sp><p:cNvPr id="4"/><p:txBody>' + prop +
+    for (const prop of [
+      '<a:bodyPr/>',
+      '<a:bodyPr><a:noAutofit/></a:bodyPr>',
+      '<a:bodyPr><a:spAutoFit/></a:bodyPr>',
+      '<a:bodyPr><a:normAutofit/></a:bodyPr>',
+    ]) {
+      const shape =
+        '<p:sp><p:cNvPr id="4"/><p:txBody>' +
+        prop +
         '<a:p><a:r><a:rPr sz="2400"/><a:t>Old</a:t></a:r></a:p></p:txBody></p:sp>'
       const other = shape.replace('id="4"', 'id="5"')
       expect(fillPage(shape + other, cover, ['New'])).toBe(
@@ -95,12 +112,14 @@ describe('Gorden PPT', () => {
     const s = pptx.addSlide()
     s.addText('项目进度', { x: 1, y: 1, w: 4, h: 1 })
     s.addText('100%', { x: 3, y: 1, w: 2, h: 1 })
-    const op = await openPptx(await pptx.write({ outputType: 'uint8array' }) as Uint8Array)
+    const op = await openPptx((await pptx.write({ outputType: 'uint8array' })) as Uint8Array)
     const slide = op.deck.slides[0]!
     expect(displaySlide(op, slide)).toBe(slide)
     const before = JSON.stringify(slide)
     const fitted = fitTemplateElements(slide.elements)
-    expect(fitted[0]).toMatchObject({ text: { autofit: 'shrink', insets: { r: expect.any(Number) } } })
+    expect(fitted[0]).toMatchObject({
+      text: { autofit: 'shrink', insets: { r: expect.any(Number) } },
+    })
     expect(fitted[0]!.transform).toBe(slide.elements[0]!.transform)
     expect(JSON.stringify(slide)).toBe(before)
   })

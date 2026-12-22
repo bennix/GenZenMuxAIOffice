@@ -4053,12 +4053,14 @@ body.vib .slide-list {
   flex-direction: column;
   padding: 10%;
   text-align: center;
+  --preview-copy: #475569;
+  --preview-title: #1e293b;
   background: white;
-  color: #475569;
+  color: var(--preview-copy);
   font-size: 24px;
 }
 .deck-live-start strong {
-  color: #1e293b;
+  color: var(--preview-title);
   font-size: 48px;
   line-height: 1.35;
   overflow-wrap: anywhere;

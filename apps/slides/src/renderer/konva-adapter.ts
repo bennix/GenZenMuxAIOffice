@@ -95,7 +95,11 @@ export function fillToKonva(
   }
 }
 
-export function strokeToKonva(stroke: RenderStroke | undefined, w = 0, h = 0): {
+export function strokeToKonva(
+  stroke: RenderStroke | undefined,
+  w = 0,
+  h = 0,
+): {
   stroke?: string
   strokeWidth?: number
   dash?: number[]
@@ -112,11 +116,16 @@ export function strokeToKonva(stroke: RenderStroke | undefined, w = 0, h = 0): {
   return {
     stroke: normalizeColor(stroke.color),
     strokeWidth: stroke.widthPx,
-    ...(grad && length > 0 ? {
-      strokeLinearGradientStartPoint: { x: (w - dx * length) / 2, y: (h - dy * length) / 2 },
-      strokeLinearGradientEndPoint: { x: (w + dx * length) / 2, y: (h + dy * length) / 2 },
-      strokeLinearGradientColorStops: grad.stops.flatMap(s => [s.pos, normalizeColor(s.color)]),
-    } : {}),
+    ...(grad && length > 0
+      ? {
+          strokeLinearGradientStartPoint: { x: (w - dx * length) / 2, y: (h - dy * length) / 2 },
+          strokeLinearGradientEndPoint: { x: (w + dx * length) / 2, y: (h + dy * length) / 2 },
+          strokeLinearGradientColorStops: grad.stops.flatMap((s) => [
+            s.pos,
+            normalizeColor(s.color),
+          ]),
+        }
+      : {}),
     ...(stroke.dash ? { dash: stroke.dash } : {}),
   }
 }
@@ -393,14 +402,15 @@ export function shapeGlyphs(node: ShapeRenderNode): GlyphDraw[] {
     const rx = Math.max(1, cx - half)
     const ry = Math.max(1, cy - half)
     for (const ch of chars) {
-      const step = direction * advance / Math.hypot(rx * Math.sin(angle), ry * Math.cos(angle))
+      const step = (direction * advance) / Math.hypot(rx * Math.sin(angle), ry * Math.cos(angle))
       const a = angle + step / 2
       const turn = Math.atan2(direction * ry * Math.cos(a), -direction * rx * Math.sin(a))
       labels.push({
-        ...draw, text: ch,
-        x: cx + rx * Math.cos(a) - advance / 2 * Math.cos(turn) + half * Math.sin(turn),
-        y: cy + ry * Math.sin(a) - advance / 2 * Math.sin(turn) - half * Math.cos(turn),
-        rotation: turn * 180 / Math.PI,
+        ...draw,
+        text: ch,
+        x: cx + rx * Math.cos(a) - (advance / 2) * Math.cos(turn) + half * Math.sin(turn),
+        y: cy + ry * Math.sin(a) - (advance / 2) * Math.sin(turn) - half * Math.cos(turn),
+        rotation: (turn * 180) / Math.PI,
       })
       angle += step
     }

@@ -222,7 +222,7 @@ function styleRotaterAnchor(anchor: Konva.Rect, size: number): void {
     anchor.hitFunc((ctx, rect) => {
       const pad = rect.width() * 0.6
       ctx.beginPath()
-      ctx.rect(-pad, -pad, rect.width()+2*pad, rect.height()+2*pad)
+      ctx.rect(-pad, -pad, rect.width() + 2 * pad, rect.height() + 2 * pad)
       ctx.fillStrokeShape(rect)
     })
   }
@@ -1726,9 +1726,15 @@ function NodeView({
     >
       {/* group children don't take hits (listening=false); add a transparent hit area so the whole group can be selected/dragged */}
       {node.type === 'group' && <Rect width={box.w} height={box.h} fill="transparent" />}
-      {ipadTouch && !node.background && (box.w*zoom < 32 || box.h*zoom < 32) &&
-        <Rect x={Math.min(0,(box.w-32/zoom)/2)} y={Math.min(0,(box.h-32/zoom)/2)}
-          width={Math.max(box.w,32/zoom)} height={Math.max(box.h,32/zoom)} fill="transparent" />}
+      {ipadTouch && !node.background && (box.w * zoom < 32 || box.h * zoom < 32) && (
+        <Rect
+          x={Math.min(0, (box.w - 32 / zoom) / 2)}
+          y={Math.min(0, (box.h - 32 / zoom) / 2)}
+          width={Math.max(box.w, 32 / zoom)}
+          height={Math.max(box.h, 32 / zoom)}
+          fill="transparent"
+        />
+      )}
       <NodeBody
         node={node}
         images={images}
