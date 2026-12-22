@@ -44,7 +44,7 @@ notarization on the current macOS release).
 
 - 生成 PPT 时在右侧逐页显示草稿，修正旋转文字和圆环标签的显示问题。
 - 支持本机已有的 Gorden 模板库。模板需单独安装。
-- [iPad v0.6.113](https://bennix.github.io/ZenOfficeoiPad/) 修复了新建 PPT 载入旧对话的问题。
+- [iPad v0.6.114](https://bennix.github.io/ZenOfficeoiPad/) 支持本地 PPT 模板和逐页预览，新建演示会开启独立的 AI 对话。
 
 ### v0.6.109
 
