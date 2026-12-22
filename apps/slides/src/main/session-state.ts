@@ -15,6 +15,7 @@ import {
 } from '@genoffice/pptx-render'
 import { createSystemFontMetrics } from './fonts'
 import { tiffToPng } from './tiff-decode'
+import { displaySlide } from './gorden-display'
 
 export interface RuntimePaths {
   preloadPath: string
@@ -225,7 +226,7 @@ export function getFontMetrics(): FontMetricsProvider {
 
 export function buildAllRenderSlides(opened: OpenedPptx, fitWidthPx: number): RenderSlide[] {
   return opened.deck.slides.map((s, i) =>
-    buildRenderSlide(s, opened.deck.size, {
+    buildRenderSlide(displaySlide(opened, s), opened.deck.size, {
       fitWidthPx,
       media: makeMediaResolver(opened),
       metrics: getFontMetrics(),
@@ -271,7 +272,7 @@ export function makeMediaResolver(opened: OpenedPptx) {
 export function rebuildSlide(session: Session, slideIndex: number): RenderSlide | null {
   const slide = session.opened.deck.slides[slideIndex]
   if (!slide) return null
-  return buildRenderSlide(slide, session.opened.deck.size, {
+  return buildRenderSlide(displaySlide(session.opened, slide), session.opened.deck.size, {
     fitWidthPx: session.fitWidthPx,
     media: makeMediaResolver(session.opened),
     metrics: getFontMetrics(),
@@ -287,7 +288,7 @@ export function rebuildSlide(session: Session, slideIndex: number): RenderSlide 
 export function rebuildSlideWithReparse(session: Session, slideIndex: number): RenderSlide | null {
   const fresh = materializeSlide(session.opened, slideIndex)
   if (!fresh) return null
-  return buildRenderSlide(fresh, session.opened.deck.size, {
+  return buildRenderSlide(displaySlide(session.opened, fresh), session.opened.deck.size, {
     fitWidthPx: session.fitWidthPx,
     media: makeMediaResolver(session.opened),
     metrics: getFontMetrics(),

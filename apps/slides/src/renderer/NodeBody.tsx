@@ -30,6 +30,24 @@ import {
   normalizeColor,
 } from './konva-adapter'
 import { ChartBody } from './ChartBody'
+import { nodeOriginOffset, textFlips } from './node-transform'
+
+const GroupFlips = React.createContext({ flipH: false, flipV: false })
+
+export function GroupContents({ node, children }: React.PropsWithChildren<{ node: GroupRenderNode }>) {
+  const flips = textFlips(React.useContext(GroupFlips), node.box)
+  const x = node.box.w / 2
+  const y = node.box.h / 2
+  return (
+    <GroupFlips.Provider value={flips}>
+      {node.cameraRollDeg ? (
+        <Group name="camera" x={x} y={y} offsetX={x} offsetY={y} rotation={node.cameraRollDeg}>
+          {children}
+        </Group>
+      ) : children}
+    </GroupFlips.Provider>
+  )
+}
 
 export interface NodeBodyProps {
   node: RenderNode
@@ -51,16 +69,17 @@ export const NodeBody = React.memo(function NodeBody({
   hideCellText,
 }: NodeBodyProps) {
   const { box } = node
+  const flips = textFlips(React.useContext(GroupFlips), box)
 
   if (node.type === 'group') {
     const g = node as GroupRenderNode
     // ext/chExt scaling is already baked into children geometry (build-slide); no whole-group stretch here
     return (
-      <Group>
+      <GroupContents node={g}>
         {g.children.map((c) => (
           <StaticNode key={c.id} node={c} images={images} />
         ))}
-      </Group>
+      </GroupContents>
     )
   }
 
@@ -235,7 +254,7 @@ export const NodeBody = React.memo(function NodeBody({
   // shape / text
   const shape = node as ShapeRenderNode
   const fillProps = fillToKonva(shape.fill, box.w, box.h, images)
-  const strokeProps = strokeToKonva(shape.stroke)
+  const strokeProps = strokeToKonva(shape.stroke, box.w, box.h)
   const shadowProps = shadowToKonva(shape.shadow, shape.glow)
   const glyphs = hideText ? [] : shapeGlyphs(shape)
 
@@ -393,28 +412,39 @@ export const NodeBody = React.memo(function NodeBody({
     )
   }
 
+  const labels = glyphs.map((g, i) => (
+    <Text
+      key={i}
+      x={(shape.text?.insets.l ?? 0) + g.x}
+      y={(shape.text?.insets.t ?? 0) + g.y}
+      text={g.text}
+      fontSize={g.fontSize}
+      fontFamily={g.fontFamily}
+      fontStyle={g.fontStyle}
+      textDecoration={g.textDecoration}
+      rotation={g.rotation ?? 0}
+      letterSpacing={g.letterSpacing ?? 0}
+      fill={g.fill}
+      direction={g.direction ?? 'inherit'}
+      {...(g.stroke
+        ? { stroke: g.stroke, strokeWidth: g.strokeWidth, fillAfterStrokeEnabled: true }
+        : {})}
+    />
+  ))
   return (
     <>
       {geom}
-      {glyphs.map((g, i) => (
-        <Text
-          key={i}
-          x={(shape.text?.insets.l ?? 0) + g.x}
-          y={(shape.text?.insets.t ?? 0) + g.y}
-          text={g.text}
-          fontSize={g.fontSize}
-          fontFamily={g.fontFamily}
-          fontStyle={g.fontStyle}
-          textDecoration={g.textDecoration}
-          rotation={g.rotation ?? 0}
-          letterSpacing={g.letterSpacing ?? 0}
-          fill={g.fill}
-          direction={g.direction ?? 'inherit'}
-          {...(g.stroke
-            ? { stroke: g.stroke, strokeWidth: g.strokeWidth, fillAfterStrokeEnabled: true }
-            : {})}
-        />
-      ))}
+      {/* Mirror the artwork, but keep letters readable within the mirrored text box. */}
+      {labels.length > 0 && (flips.flipH || flips.flipV) ? (
+        <Group
+          x={flips.flipH ? box.w : 0}
+          y={flips.flipV ? box.h : 0}
+          scaleX={flips.flipH ? -1 : 1}
+          scaleY={flips.flipV ? -1 : 1}
+        >
+          {labels}
+        </Group>
+      ) : labels}
     </>
   )
 })
@@ -566,15 +596,14 @@ function MediaBadge({ kind, w, h }: { kind: 'video' | 'audio'; w: number; h: num
 
 /**
  * Statically positioned node: container (position/rotation/flip) + NodeBody.
- * Flip is corrected with an offset (x + w then scale -1) so it mirrors inside the original box
- * instead of outside it.
  */
 export const StaticNode = React.memo(function StaticNode({ node, images }: NodeBodyProps) {
   const { box } = node
+  const origin = nodeOriginOffset(box)
   return (
     <Group
-      x={box.x + (box.flipH ? box.w : 0)}
-      y={box.y + (box.flipV ? box.h : 0)}
+      x={box.x + origin.x}
+      y={box.y + origin.y}
       rotation={box.rotationDeg}
       scaleX={box.flipH ? -1 : 1}
       scaleY={box.flipV ? -1 : 1}

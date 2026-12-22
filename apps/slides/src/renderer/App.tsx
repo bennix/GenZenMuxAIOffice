@@ -78,6 +78,7 @@ import { ToastHost } from './components/toast'
 import { showToast } from './components/toast-bus'
 import { t, useI18n } from './i18n/locale'
 import { AiPanel } from './ai/AiPanel'
+import type { DeckProgressEvent } from './ai/slides-skill'
 import { ChartDataDialog } from './components/ChartDataDialog'
 import type { BrushFormat } from './format-brush'
 import { isTextUndoTarget, shouldRouteUndoToDeck } from './undo-routing'
@@ -299,6 +300,9 @@ export function App() {
   const [path, setPath] = useState<string | null>(null)
   /** AiPanel reset key: incremented only on applyOpen (open/new file), not on draft path updates */
   const [aiPanelKey, setAiPanelKey] = useState(0)
+  const [generation, setGeneration] = useState<DeckProgressEvent | null>(null)
+  const activeGeneration = generation && generation.stage !== 'done' && generation.status === 'running'
+    ? generation : null
   /** Theme body default font (fallback for the font box when the selection has no text element) */
   const [defaultFont, setDefaultFont] = useState<string | null>(null)
   const [current, setCurrent] = useState(0)
@@ -362,6 +366,10 @@ export function App() {
   // ── Thumbnail sidebar width (drag the divider to resize; persisted) ─────────
   const [thumbsW, setThumbsW] = useState(loadThumbsW)
   const thumbsListRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (activeGeneration?.stage === 'pages')
+      thumbsListRef.current?.querySelector('.thumb.active')?.scrollIntoView({ block: 'nearest' })
+  }, [activeGeneration?.stage, slides.length])
   // Re-clamp when the window shrinks (max is 40% of the window), like the AI panel
   useEffect(() => {
     const onResize = () => setThumbsW((w) => clampThumbsW(w))
@@ -2841,6 +2849,7 @@ export function App() {
                 images={images}
                 applySlide={applySlide}
                 applyDeck={applyDeck}
+                onDeckProgress={setGeneration}
                 fitWidthPx={FIT_WIDTH}
                 settings={aiSettings}
                 preset={aiPreset}
@@ -3087,6 +3096,12 @@ export function App() {
                   )
                 )}
                 <div className="stage-col">
+                  {activeGeneration?.stage === 'pages' && !deckEmpty && (
+                    <div className="deck-live-progress" role="status">
+                      <span>{activeGeneration.summary}</span>
+                      <progress value={activeGeneration.done} max={activeGeneration.total} />
+                    </div>
+                  )}
                   <div
                     className={`stage-wrap${brushMode ? ' format-brush-mode' : ''}`}
                     ref={stageWrapRef}
@@ -3261,6 +3276,16 @@ export function App() {
                               })()
                             }}
                           >
+                            {deckEmpty && activeGeneration && (
+                              <div className="deck-live-start" role="status">
+                                <strong>
+                                  {activeGeneration.stage === 'plan' ? activeGeneration.topic :
+                                    activeGeneration.stage === 'pages' ? activeGeneration.pages[0]?.title : null}
+                                </strong>
+                                <progress />
+                                <span>{activeGeneration.summary || activeGeneration.label}</span>
+                              </div>
+                            )}
                             <SlideCanvas
                               slide={slide}
                               selectedIds={selectedIds}

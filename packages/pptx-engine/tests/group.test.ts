@@ -260,6 +260,28 @@ const SLIDE_NS =
   'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
 
 describe('parseGroup document order', () => {
+  it('resolves grpFill and retains hidden shapes and WordArt for round trips', () => {
+    const child = MAKE_SP(1, 1, 80, 40)
+      .replace('</p:spPr>', '<a:grpFill/></p:spPr>')
+      .replace('<a:bodyPr/>', '<a:bodyPr><a:prstTxWarp prst="textArchDown"><a:avLst>' +
+        '<a:gd name="adj" fmla="val 2700000"/></a:avLst></a:prstTxWarp></a:bodyPr>')
+    const hidden = MAKE_SP(1, 2, 3, 4).replace('id="2"', 'id="3" hidden="1"')
+    const slideXml = `<p:sld ${SLIDE_NS}><p:cSld><p:spTree><p:nvGrpSpPr/><p:grpSpPr/>
+      <p:grpSp><p:nvGrpSpPr/><p:grpSpPr><a:solidFill><a:prstClr val="white"/></a:solidFill>
+      <a:scene3d><a:camera><a:rot rev="900000"/></a:camera></a:scene3d></p:grpSpPr>
+      ${child}${hidden}</p:grpSp>${hidden}</p:spTree></p:cSld></p:sld>`
+    const slide = parseSlide({ path: 'ppt/slides/slide1.xml', slideXml, ctx: {} })
+    const group = slide.elements[0] as GroupElement
+    expect(group.cameraRollDeg).toBe(-15)
+    expect(group.children[0]).toMatchObject({
+      fill: { type: 'solid', color: '#FFFFFF' },
+      text: { arch: { down: true, angleDeg: 45 } },
+    })
+    expect(group.children[1]?.hidden).toBe(true)
+    expect(slide.elements[1]?.hidden).toBe(true)
+    expect(slide.originalXml).toBe(slideXml)
+  })
+
   it('group mixing sp/pic: children keep document order (z-order)', () => {
     const sp = (name: string) =>
       `<p:sp><p:nvSpPr><p:cNvPr id="2" name="${name}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>` +

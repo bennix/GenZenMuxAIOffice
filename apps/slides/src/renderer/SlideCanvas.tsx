@@ -32,7 +32,8 @@ import {
   type Guide,
   type SpacingIndicator,
 } from './snap'
-import { NodeBody, StaticNode } from './NodeBody'
+import { GroupContents, NodeBody, StaticNode } from './NodeBody'
+import { nodeOriginOffset } from './node-transform'
 import { ZOOM_PREVIEW_EVENT } from './zoom-preview'
 import { useI18n } from './i18n/locale'
 import {
@@ -860,8 +861,10 @@ export function SlideCanvas({
             return (
               <Rect
                 key={`sz_${id}`}
-                x={n.box.x - 2}
-                y={n.box.y - 2}
+                x={n.box.centerX}
+                y={n.box.centerY}
+                offsetX={n.box.w / 2 + 2}
+                offsetY={n.box.h / 2 + 2}
                 width={n.box.w + 4}
                 height={n.box.h + 4}
                 rotation={n.box.rotationDeg}
@@ -1033,8 +1036,10 @@ export function SlideCanvas({
           return [
             <Rect
               key={`cxn_sel_${id}`}
-              x={b.x - 3}
-              y={b.y - 3}
+              x={b.centerX}
+              y={b.centerY}
+              offsetX={b.w / 2 + 3}
+              offsetY={b.h / 2 + 3}
               width={b.w + 6}
               height={b.h + 6}
               rotation={b.rotationDeg}
@@ -1429,9 +1434,7 @@ function NodeView({
   // Chips are select-only; tables/charts support p:xfrm patch persistence, so they can be dragged/resized.
   // Full-page backgrounds stay in place: a drag on them rubber-bands (Stage-level marquee) instead of moving them.
   const draggable = node.type !== 'placeholder-chip' && !node.background
-  // Flip mirrors within the original box: add width offset to x then scale -1 (subtracted back when the drag reports)
-  const flipOffX = box.flipH ? box.w : 0
-  const flipOffY = box.flipV ? box.h : 0
+  const { x: flipOffX, y: flipOffY } = nodeOriginOffset(box)
 
   const common = {
     id: `node_${node.sourceId}`,
@@ -1534,8 +1537,8 @@ function NodeView({
     onTransform: (e: Konva.KonvaEventObject<Event>) => {
       // Live preview during drag: re-lay out text at the new box size (font size unchanged).
       // Commit width/height only (x/y are managed by the Konva gesture and land in the model with the final commit on release).
-      // Offset conversion for flipped elements relies on a one-shot back-calculation at gesture end; preview stays disabled for them.
-      if (ipadTouch || !livePreview || box.flipH || box.flipV) return
+      // Transformed boxes need a new origin at commit. Keep the gesture's local frame stable.
+      if (ipadTouch || !livePreview || box.flipH || box.flipV || box.rotationDeg) return
       const t = e.target
       const sx = Math.abs(t.scaleX())
       const sy = Math.abs(t.scaleY())
@@ -1560,15 +1563,11 @@ function NodeView({
       const t = e.target
       const sx = Math.abs(t.scaleX())
       const sy = Math.abs(t.scaleY())
+      const size = { w: box.w * sx, h: box.h * sy, rotationDeg: t.rotation() }
+      const origin = nodeOriginOffset({ ...box, ...size })
       const commit = onTransform(
         node.sourceId,
-        {
-          x: t.x() - flipOffX * sx,
-          y: t.y() - flipOffY * sy,
-          w: box.w * sx,
-          h: box.h * sy,
-          rotationDeg: t.rotation(),
-        },
+        { x: t.x() - origin.x, y: t.y() - origin.y, ...size },
         undefined,
         insideGroupId,
       )
@@ -1583,7 +1582,7 @@ function NodeView({
     const g = node as GroupRenderNode
     // The DOM text overlay doesn't follow group rotation/flip; in those cases children can't double-click into text editing.
     // ext/chExt scaling is already baked into child geometry (including text layout), so it no longer affects overlay alignment.
-    const plain = !box.rotationDeg && !box.flipH && !box.flipV
+    const plain = !box.rotationDeg && !box.flipH && !box.flipV && !g.cameraRollDeg
     return (
       <Group
         id={`node_${node.sourceId}`}
@@ -1602,7 +1601,7 @@ function NodeView({
           dash={[3, 3]}
           listening={false}
         />
-        <Group>
+        <GroupContents node={g}>
           {g.children.map((c) => (
             <NodeView
               key={c.id}
@@ -1628,7 +1627,7 @@ function NodeView({
               selHairline={selHairline}
             />
           ))}
-        </Group>
+        </GroupContents>
       </Group>
     )
   }
@@ -1642,7 +1641,8 @@ function NodeView({
     let childId: string | null = null
     if (p && groupRef.current) {
       // children box already includes ext/chExt scaling (group-local px); compare directly after converting the pointer
-      const local = groupRef.current.getAbsoluteTransform().copy().invert().point(p)
+      const camera = g.cameraRollDeg ? groupRef.current.findOne('.camera') : null
+      const local = (camera ?? groupRef.current).getAbsoluteTransform().copy().invert().point(p)
       const lx = local.x
       const ly = local.y
       const hit = [...g.children]

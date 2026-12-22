@@ -156,6 +156,7 @@ function buildNode(
   media: MediaResolver | undefined,
   parentOffset: ParentPlacement,
 ): RenderNode | null {
+  if (el.hidden) return null
   const box = placeTransform(el.transform, vp, parentOffset)
   switch (el.type) {
     case 'text':
@@ -314,6 +315,7 @@ function buildShape(
       metrics,
       vp,
     })
+    if (el.text.arch) node.text.arch = el.text.arch
   }
   return node
 }
@@ -417,6 +419,7 @@ function buildGroup(
   return {
     id: `r_${el.id}`,
     type: 'group',
+    ...(el.cameraRollDeg ? { cameraRollDeg: el.cameraRollDeg } : {}),
     box,
     sourceId: el.id,
     children,

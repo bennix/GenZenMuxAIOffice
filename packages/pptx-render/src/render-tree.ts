@@ -51,6 +51,7 @@ export type RenderFill =
   | { kind: 'image'; dataUrl?: string; mode: 'stretch' | 'tile' }
 
 export interface RenderStroke {
+  gradient?: Extract<RenderFill, { kind: 'gradient' }>
   color: string
   widthPx: number
   /** Line width (pt, viewport-independent; for property panel display/editing) */
@@ -144,6 +145,7 @@ export interface TextLine {
 }
 
 export interface RenderTextLayout {
+  arch?: { down: boolean; angleDeg: number }
   lines: TextLine[]
   /** Insets (px) */
   insets: { l: number; t: number; r: number; b: number }
@@ -225,6 +227,7 @@ export interface PictureRenderNode extends RenderNodeBase {
 
 export interface GroupRenderNode extends RenderNodeBase {
   type: 'group'
+  cameraRollDeg?: number
   /** children boxes are in group-local coords (relative to the group top-left); ext/chExt scaling is baked into the geometry */
   children: RenderNode[]
   /**

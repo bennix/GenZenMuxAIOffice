@@ -112,6 +112,16 @@ const api: SlidesApi = {
   openPptxPath: (path, fitWidthPx) => ipcRenderer.invoke('slides:open-path', path, fitWidthPx),
   consumePendingOpen: (fitWidthPx) => ipcRenderer.invoke('slides:consume-pending-open', fitWidthPx),
   newBlank: (fitWidthPx) => ipcRenderer.invoke('slides:new-blank', fitWidthPx),
+  gorden: {
+    list: () => ipcRenderer.invoke('slides:gorden-list'),
+    preview: (slug) => ipcRenderer.invoke('slides:gorden-preview', slug),
+    pick: () => ipcRenderer.invoke('slides:gorden-pick'),
+    layouts: (slug) => ipcRenderer.invoke('slides:gorden-layouts', slug),
+    append: (draft, index, fill) => ipcRenderer.invoke('slides:gorden-append', draft, index, fill),
+    finish: (draft) => ipcRenderer.invoke('slides:gorden-finish', draft),
+    create: (slug, width, title, fills) =>
+      ipcRenderer.invoke('slides:gorden-create', slug, width, title, fills),
+  },
   sourceRead: (name) => ipcRenderer.invoke('slides:source-read', name),
   sourceCheck: (pagesHtml) => ipcRenderer.invoke('slides:source-check', pagesHtml),
   sourcePublish: (request) => ipcRenderer.invoke('slides:source-publish', request),

@@ -1034,6 +1034,7 @@ export type MenuCommand =
   | 'paste'
 
 export interface SlidesApi extends ConnectApi {
+  gorden?: import('./gorden').GordenApi
   /** current UI language (persisted by the shell in app-settings.json) */
   getLanguage: () => Promise<Lang>
   /** language switched from the shell home page */

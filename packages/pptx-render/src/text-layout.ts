@@ -494,8 +494,13 @@ export function layoutText(input: TextLayoutInput): RenderTextLayout {
   let fontScale = storedScale
   let lnSpcReduction = storedRed
   let result = build(fontScale, lnSpcReduction)
-  const fits = (r: typeof result) => r.contentHeight <= availHeight &&
-    r.lines.every(line => line.runs.every(run => run.x >= -0.5 && run.x + run.widthPx <= availWidth + 0.5))
+  // Justification includes an extra space after the final glyph in the run's
+  // advance. It is not visible ink and must not trigger another shrink step.
+  const fits = (r: typeof result) =>
+    r.contentHeight <= availHeight + 0.5 &&
+    r.lines.every(line => line.runs.every(run =>
+      run.x >= -0.5 && run.x + run.widthPx - (run.justifyExtraPx ?? 0) <= availWidth + 0.5,
+    ))
   if (body.autofit === 'shrink' && !fits(result)) {
     for (const [fs, red] of SHRINK_STEPS) {
       if (fs >= storedScale - 1e-6) continue
@@ -855,9 +860,12 @@ function layoutAll(
     )
     // Space before/after: spcPts is absolute pt; spcPct is a percentage of the paragraph's single line height (100 = one line)
     const singleH = laid[0]?.singleH ?? 0
-    y +=
-      ptToPx(p.spaceBefore ?? 0, scale) +
-      (p.spaceBeforePct ? singleH * (p.spaceBeforePct / 100) : 0)
+    // In a fixed, shrink-to-fit box, outer paragraph spacing does not
+    // separate lines. Counting it can force a one-line heading to 25%.
+    if (body.autofit !== 'shrink' || body.spaceAtEdges || p !== body.paragraphs[0]) {
+      y += ptToPx(p.spaceBefore ?? 0, scale) +
+        (p.spaceBeforePct ? singleH * (p.spaceBeforePct / 100) : 0)
+    }
     // Older generated badges used the CSS container height as exact line spacing.
     // Split the excess leading evenly around the glyphs of a centered single line.
     const centeredLabel = body.anchor === 'middle' && body.paragraphs.length === 1 &&
@@ -938,8 +946,9 @@ function layoutAll(
       })
       y += ln.height
     })
-    y +=
-      ptToPx(p.spaceAfter ?? 0, scale) + (p.spaceAfterPct ? singleH * (p.spaceAfterPct / 100) : 0)
+    if (body.autofit !== 'shrink' || body.spaceAtEdges || p !== body.paragraphs[body.paragraphs.length - 1]) {
+      y += ptToPx(p.spaceAfter ?? 0, scale) + (p.spaceAfterPct ? singleH * (p.spaceAfterPct / 100) : 0)
+    }
   }
   return { lines: outLines, contentHeight: y }
 }

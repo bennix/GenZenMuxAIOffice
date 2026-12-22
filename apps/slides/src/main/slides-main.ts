@@ -1,4 +1,6 @@
 import { installAdaptiveAiNetwork } from '@genoffice/electron-utils'
+import { availablePages, buildGorden, listTemplates, prepareGordenSource, previewPath, templateBytes } from './gorden'
+import type { GordenFill } from '../shared/gorden'
 import { readDeck, publishDeck, importDeckAsset } from '../../../../packages/slides/src/index'
 import type { SourceDeckRequest, SourceDeckResult } from '../shared/source-deck'
 import {
@@ -32,7 +34,7 @@ import { execFile } from 'node:child_process'
 import { loadPrintHtml } from './print-html'
 import { prepareCompatiblePptxBytes } from './pptx-compatible-snapshot'
 import { exportVisualPptx } from './officecli-visual-export'
-import { copyFile, readFile, writeFile, rm, stat, mkdir, open } from 'node:fs/promises'
+import { copyFile, readFile, writeFile, rm, stat, mkdir, open, rename } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
@@ -977,6 +979,98 @@ async function discardPresentationRecording(id: string, senderId: number): Promi
 export function registerSlidesIpc(): void {
   if (ipcRegistered) return
   ipcRegistered = true
+
+  // Only a native file picker can grant a renderer access to a custom template.
+  const custom = new WeakMap<WebContents, { slug: string; bytes: Buffer }>()
+  const readTemplate = async (sender: WebContents, slug: string) => {
+    if (!slug.startsWith('custom:')) return templateBytes(slug)
+    const selected = custom.get(sender)
+    if (selected?.slug !== slug) throw new Error('Please select the PPTX again')
+    return selected.bytes
+  }
+  ipcMain.handle('slides:gorden-list', listTemplates)
+  ipcMain.handle('slides:gorden-preview', (_e, slug: string) =>
+    nativeImage.createFromPath(previewPath(slug)).resize({ width: 720 }).toDataURL())
+  ipcMain.handle('slides:gorden-pick', async (e) => {
+    const r = await showOpenDialogWithMemory(dialog, dialogParent(), {
+      properties: ['openFile'], filters: [{ name: 'PowerPoint', extensions: ['pptx'] }],
+    })
+    const file = r.filePaths[0]
+    if (r.canceled || !file || !/\.pptx$/i.test(file)) return null
+    const bytes = await readFile(file)
+    const count = (await openPptx(bytes)).deck.slides.length
+    const slug = 'custom:' + randomUUID()
+    custom.set(e.sender, { slug, bytes })
+    return { slug, name: basename(file).slice(0, -5), count }
+  })
+  ipcMain.handle('slides:gorden-layouts', async (e, slug: string) =>
+    availablePages(slug, await readTemplate(e.sender, slug)))
+  const liveDrafts = new WeakMap<Session, {
+    path: string
+    source: Awaited<ReturnType<typeof prepareGordenSource>>
+  }>()
+  ipcMain.handle('slides:gorden-create', async (
+    e, slug: string, fitWidthPx: number, title: string, fills?: GordenFill[],
+  ) => {
+    const previous = sessions.get(e.sender.id)
+    const template = await readTemplate(e.sender, slug)
+    const source = fills ? await prepareGordenSource(slug, template) : undefined
+    const bytes = fills ? await buildGorden(slug, template, fills, source?.pages) : template
+    const opened = await openPptx(bytes)
+    const slides = buildAllRenderSlides(opened, fitWidthPx)
+    if (!slides.length || (fills && slides.length !== fills.length))
+      throw new Error('Gorden slide count mismatch')
+    if (e.sender.isDestroyed() || sessions.get(e.sender.id) !== previous)
+      throw new Error('Presentation changed during generation')
+    const next: Session = { path: '', opened, fitWidthPx, undoStack: [], redoStack: [] }
+    await saveDraftAfterGenerate(e.sender, next, bytes, 'replace', title)
+    if (!next.path) throw new Error('Cannot save a new PPTX draft')
+    if (e.sender.isDestroyed() || sessions.get(e.sender.id) !== previous)
+      throw new Error('Presentation changed during generation')
+    carryHistoryForReplacement(previous, next)
+    sessions.set(e.sender.id, next)
+    if (source) liveDrafts.set(next, { path: next.path, source })
+    return { path: next.path, slides, size: opened.deck.size, defaultFont: deckDefaultFont(opened) }
+  })
+
+  // Only accept appends to a new draft created in this very tab. The argument
+  // is an identity check, never a file path to open or write.
+  const liveDraft = (sender: WebContents, draft: string) => {
+    const session = sessions.get(sender.id)
+    const live = session && liveDrafts.get(session)
+    if (!session || !live || live.path !== draft || session.path !== draft)
+      throw new Error('演示文稿已切换，已停止追加。')
+    return { session, source: live.source }
+  }
+  ipcMain.handle('slides:gorden-append', (e, draft: string, index: number, fill: GordenFill) => {
+    const { session, source } = liveDraft(e.sender, draft)
+    const { opened } = session
+    if (index !== opened.deck.slides.length || index < 1 || index >= 100)
+      throw new Error('页数已改变，已停止追加。')
+    source.append(opened, fill)
+    session.metaDirty = true
+    const slide = rebuildSlide(session, index)
+    if (!slide) throw new Error('无法显示新页面。')
+    return slide
+  })
+  ipcMain.handle('slides:gorden-finish', async (e, draft: string) => {
+    const { session } = liveDraft(e.sender, draft)
+    liveDrafts.delete(session)
+    if (!session.metaDirty) return
+    // Save the full or interrupted deck once, without blocking each page on
+    // compression or risking a truncated draft if the write fails.
+    const dest = session.path
+    const temp = join(dirname(dest), '.' + randomUUID() + '.pptx')
+    try {
+      await savePptxToFile(session.opened, temp)
+      if (e.sender.isDestroyed() || sessions.get(e.sender.id) !== session || session.path !== dest)
+        throw new Error('演示文稿已切换，未覆盖文件。')
+      await rename(temp, dest)
+      session.metaDirty = false
+    } finally {
+      await rm(temp, { force: true }).catch(() => {})
+    }
+  })
 
   const sourceRoot = () => join(getDraftsDir(), 'decks')
   const sourceResult = async (

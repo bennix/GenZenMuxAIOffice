@@ -48,11 +48,14 @@ export function resolveStroke(stroke: Stroke | undefined, vp: Viewport): RenderS
   let color = '#000000'
   if (rf.type === 'solid') color = rf.color
   else if (rf.type === 'none') return undefined
+  const gradient = rf.type === 'gradient' ? resolveFill(rf, vp) : undefined
+  if (gradient?.kind === 'gradient') color = gradient.stops[0]?.color ?? color
   const widthPx = Math.max(emuToPx(stroke.width || 12700, vp.scale), 0.5)
   const widthPt = (stroke.width || 12700) / EMU_PER_PT
   const dash = dashPreset(stroke.dash, widthPx)
   return {
     color,
+    ...(gradient?.kind === 'gradient' ? { gradient } : {}),
     widthPx,
     widthPt,
     ...(dash ? { dash } : {}),

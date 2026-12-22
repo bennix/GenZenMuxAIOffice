@@ -17,6 +17,27 @@ function body(partial: Partial<TextBody> & Pick<TextBody, 'paragraphs'>): TextBo
 }
 
 describe('2.3 metrics', () => {
+  it('does not shrink justified CJK for the invisible trailing tracking', () => {
+    const layout = layoutText({
+      body: body({ autofit: 'shrink', paragraphs: [
+        { runs: [{ text: '本季度的各个项目进度', fontSize: 15 }], align: 'justify' },
+      ] }),
+      boxWidthPx: 95, boxHeightPx: 120, metrics: new HeuristicMetrics(), vp,
+    })
+    expect(layout.lines.length).toBeGreaterThan(1)
+    expect(layout.fontScale).toBe(1)
+  })
+
+  it('keeps one-line autofit labels legible with fixed outer paragraph spacing', () => {
+    const layout = layoutText({
+      body: body({ autofit: 'shrink', paragraphs: [
+        { runs: [{ text: '目标达成', fontSize: 18 }], lineExact: 21, spaceBefore: 21, spaceAfter: 9 },
+      ] }),
+      boxWidthPx: 160, boxHeightPx: 29, metrics: new HeuristicMetrics(), vp,
+    })
+    expect(layout.fontScale).toBe(1)
+  })
+
   const m = new HeuristicMetrics()
 
   it('CJK advances ~1em, latin narrower', () => {

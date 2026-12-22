@@ -4038,6 +4038,49 @@ body.vib .slide-list {
   flex: 1;
 }
 
+.deck-live-start,
+.deck-live-progress {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  pointer-events: none;
+}
+.deck-live-start {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  flex-direction: column;
+  padding: 10%;
+  text-align: center;
+  background: white;
+  color: #475569;
+  font-size: 24px;
+}
+.deck-live-start strong {
+  color: #1e293b;
+  font-size: 48px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.deck-live-progress {
+  flex: none;
+  padding: 7px 12px;
+  font-size: 13px;
+  background: var(--surface);
+  color: var(--text);
+}
+.deck-live-start progress,
+.deck-live-progress progress {
+  width: 30%;
+  height: 10px;
+  accent-color: var(--accent);
+}
+
 /* AI quick actions anchored right above the slide card (mirrors the Home-tab
    ZenMux AI group); absolute so it doesn't distort the zoom-box extent.
    z-index lifts it over the Konva stage's transparent 160px bleed, which
@@ -7120,6 +7163,59 @@ body.vib .slide-list {
   min-width: 0;
 }
 
+.gorden-picker {
+  flex: none;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text);
+  text-align: start;
+}
+.gorden-picker select,
+.gorden-copy {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.gorden-options {
+  display: grid;
+  gap: 5px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.gorden-options .beautify-option {
+  min-width: 0;
+  padding: 4px;
+  display: block;
+  overflow: hidden;
+  font-size: 11px;
+}
+.gorden-options img {
+  width: 100%;
+  display: block;
+  border-radius: 5px;
+  margin-bottom: 4px;
+}
+.gorden-options span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gorden-picker .gorden-next {
+  font: inherit;
+  flex: none;
+  color: var(--accent);
+}
+.gorden-picker small {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
 .beautify-suggestions {
   padding: 4px 0 16px;
   color: var(--text);

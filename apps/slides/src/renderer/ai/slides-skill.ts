@@ -10,6 +10,8 @@ import type { AddSmartArtOp, AgentToolCall, AgentToolDef, EditParagraph } from '
 import { auditSlideLayout, formatAudit } from './layout-audit'
 import { runLayoutScript, type LayoutScriptElement, type SlideStylePatch } from './layout-script'
 import { ipadPlanSlide } from './ipad-plan-slide'
+import { fillLayout, layoutFor } from './gorden'
+import type { GordenApi, GordenFill, GordenPage, GordenTemplate } from '../../shared/gorden'
 import { t } from '../i18n/locale'
 
 const generatedImages = new Map<string, string>()
@@ -45,6 +47,7 @@ export type DeckProgressEvent =
   | {
       stage: 'plan'
       label: string
+      topic?: string
       done: number
       total: number
       status: 'running' | 'done' | 'error'
@@ -67,10 +70,18 @@ export type DeckProgressEvent =
       summary: string
       pages: PageProgressItem[]
     }
-  | { stage: 'done'; total: number; summary: string }
+  | { stage: 'done'; total: number; summary: string; stopped?: boolean }
 
 /** Panel/skill access point to the currently open deck (refs provided by App, stay fresh across renders). */
 export interface DeckAccess {
+  gorden?: {
+    choose(topic: string): Promise<GordenTemplate | null>
+    layouts: GordenApi['layouts']
+    write: Parameters<typeof fillLayout>[4]
+    create(slug: string, title: string, first: GordenFill): Promise<string>
+    append(draft: string, index: number, fill: GordenFill): Promise<void>
+    finish(draft: string): Promise<void>
+  }
   chooseDeckStyle?(topic: string, signal?: AbortSignal): Promise<string | null>
   getSlides(): RenderSlide[]
   getCurrent(): number
@@ -156,6 +167,7 @@ export interface DeckAccess {
    * Batched recursion is scheduled by the skill (continueFrom keeps the narrative coherent across batches).
    */
   planDeckOutline?(args: {
+    templateLayouts?: string
     topic: string
     count: number
     startPage: number
@@ -2620,6 +2632,20 @@ async function executeTool(
       })
       if (cancelled()) return cancelResult(0, 0)
 
+      let template: GordenTemplate | null = null
+      let layouts: GordenPage[] = []
+      if (access.gorden && insertMode === 'replace' && !styleTemplateName) {
+        try {
+          template = await access.gorden.choose(topic || coreHook)
+          if (template) {
+            layouts = await access.gorden.layouts(template.slug)
+            if (!layouts.length) return fail(t('aiFailGenDeck'), '该模板没有可填充的文字页，请切换模板或使用原创设计。')
+            styleSkill = 'Gorden PPT · ' + template.name + '. Preserve template layout, colors and type sizes.'
+          }
+        } catch (err) {
+          return fail(t('aiFailGenDeck'), String(err))
+        }
+      }
       if (!styleSkill && !style && access.chooseDeckStyle) {
         const selected = await access.chooseDeckStyle(topic || coreHook || 'Presentation', signal)
         if (selected === null || cancelled()) return cancelResult(0, 0)
@@ -2659,8 +2685,10 @@ async function executeTool(
         1,
         parseInt(String(call.input.approx_pages ?? '0'), 10) || pages.length || 1,
       )
-      if (pages.length === 0) {
+      const planFromTopic = pages.length === 0
+      if (planFromTopic) {
         const approx = approxForProgress
+        if (template && approx > 100) return fail(t('aiFailGenDeck'), 'Gorden PPT 支持一次生成 1 到 100 页。')
         if (!topic || !approx) {
           return fail(
             t('aiFailGenDeck'),
@@ -2675,6 +2703,7 @@ async function executeTool(
         access.onProgress?.({
           stage: 'plan',
           label: t('aiStagePlan'),
+          topic,
           done: 0,
           total: approx,
           status: 'running',
@@ -2685,6 +2714,9 @@ async function executeTool(
           if (cancelled()) return cancelResult(0, approx)
           const count = Math.min(PLAN_BATCH, approx - planned)
           const r = await access.planDeckOutline({
+            ...(template ? { templateLayouts: JSON.stringify(layouts.map(l => ({
+              layout: l.slide_number, role: l.role, description: l.layout, slots: l.text_slots.length,
+            }))) + ' Overall page count ' + approx + '. Start at ' + (planned + 1) } : {}),
             topic,
             count,
             startPage: planned + 1,
@@ -2716,11 +2748,12 @@ async function executeTool(
           if (planned === 0) {
             coreHook = String(r.outline.core_hook ?? coreHook).trim()
           }
-          pages.push(...r.outline.pages)
+          pages.push(...(template ? r.outline.pages.slice(0, count) : r.outline.pages))
           planned += r.outline.pages.length
           access.onProgress?.({
             stage: 'plan',
             label: t('aiStagePlan'),
+            topic,
             done: planned,
             total: approx,
             status: 'running',
@@ -2736,6 +2769,73 @@ async function executeTool(
           status: 'done',
           summary: t('aiStagePlanDone', { n: pages.length }),
         })
+      }
+
+      if (template && access.gorden) {
+        const titles = pages.map(p => String(p.title ?? ''))
+        const total = pages.length
+        let landed = 0
+        let draft: string | undefined
+        const warnings: number[] = []
+        const progress = (status: 'running' | 'done' | 'error', summary: string) =>
+          access.onProgress?.({
+            stage: 'pages', label: 'Gorden PPT · ' + template!.name, status, summary,
+            done: landed, total, pages: titles.map((title, i) => ({
+              title, status: i < landed ? 'done' : i === landed && status !== 'done' ? status : 'pending',
+            })),
+          })
+        let failure = ''
+        try {
+          if (planFromTopic && total < approxForProgress)
+            throw new Error('大纲页数不足，未替换当前演示。')
+          if (!total || total > 100) throw new Error('Gorden PPT 支持一次生成 1 到 100 页。')
+          for (const [i, page] of pages.entries()) {
+            if (cancelled()) break
+            progress('running', t('aiStagePageRunning', { n: i + 1, total }))
+            const layout = layoutFor(layouts, page, i, total)
+            const r = await fillLayout(layout, { topic, context: pageContext, ...page },
+              titles, i, access.gorden.write, signal)
+            if (cancelled()) break
+            if (draft) await access.gorden.append(draft, i, r.fill)
+            else draft = await access.gorden.create(template.slug, titles[0] || topic || template.name, r.fill)
+            landed++
+            if (r.long) warnings.push(i + 1)
+          }
+        } catch (e) {
+          if (!cancelled()) failure = String(e)
+        }
+        if (draft) {
+          try {
+            progress('running', '正在保存已生成的 ' + landed + ' 页…')
+            await access.gorden.finish(draft)
+          } catch (e) {
+            failure = '草稿保存失败，请手动另存。' + String(e)
+          }
+        }
+        if (landed && state) state.htmlGenerated = true
+        if (failure) {
+          const summary = landed ? '已保留 ' + landed + '/' + total + ' 页。' + failure : failure
+          progress('error', summary)
+          return { ...fail(summary, summary), mutated: landed > 0 }
+        }
+        if (cancelled()) {
+          const stopped = cancelResult(landed, total)
+          progress('done', stopped.summary)
+          access.onProgress?.({ stage: 'done', total: landed, summary: stopped.summary, stopped: true })
+          return stopped
+        }
+        if (state) {
+          state.plannedPages = total
+          state.pageDone = titles.map(() => true)
+          state.plannedTitles = titles
+          state.lastStyleSkill = styleSkill
+          state.lastTopic = topic || titles[0]
+        }
+        const summary = t('aiSumDeckGenerated', { done: total, total })
+        progress('done', summary)
+        access.onProgress?.({ stage: 'done', total, summary })
+        const note = warnings.length ? ' Tell the user to review text fit on pages ' + warnings.join(', ') + '.' : ''
+        return { mutated: true, summary, output: 'Created ' + total + ' editable slides using ' + template.name + '.' + note }
       }
 
       // ── Step 1.5: in-tool image search —
@@ -3136,6 +3236,7 @@ async function executeTool(
           stage: 'done',
           total: landedPages,
           summary: t('aiSumStoppedKept', { n: landedPages }),
+          stopped: true,
         })
         return cancelResult(landedPages, total)
       }

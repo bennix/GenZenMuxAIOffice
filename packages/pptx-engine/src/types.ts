@@ -207,6 +207,10 @@ export interface Paragraph {
 
 /** Text-box body-level properties */
 export interface TextBody {
+  /** a:bodyPr spcFirstLastPara explicitly requests paragraph spacing at both outer edges. */
+  spaceAtEdges?: boolean
+  /** Non-warping WordArt arch, with the OOXML starting angle in degrees. */
+  arch?: { down: boolean; angleDeg: number }
   paragraphs: Paragraph[]
   /** Vertical alignment */
   anchor?: 'top' | 'middle' | 'bottom'
@@ -262,6 +266,8 @@ export interface PPrDirty {
 }
 
 interface ElementBase {
+  /** Hidden objects are kept in the file but omitted from the canvas. */
+  hidden?: boolean
   id: string
   type: ElementType
   anchor: ByteAnchor
@@ -358,6 +364,8 @@ export interface PictureElement extends ElementBase {
 
 export interface GroupElement extends ElementBase {
   type: 'group'
+  /** Camera revolution, separate from the editable a:xfrm rotation. */
+  cameraRollDeg?: number
   children: SlideElement[]
   /** Child coordinate system (<a:chOff>/<a:chExt>), used to map child coords to the parent */
   childOffset?: EmuRect

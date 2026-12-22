@@ -18,6 +18,7 @@ import type {
   GlyphRun,
 } from '@genoffice/pptx-render'
 import { classifyCjkScript } from '../shared/cjk-script'
+import { graphemes } from '@genoffice/pptx-render'
 
 /** Konva fill attributes (for Rect/Path/Text). */
 export interface KonvaFillProps {
@@ -94,15 +95,28 @@ export function fillToKonva(
   }
 }
 
-export function strokeToKonva(stroke: RenderStroke | undefined): {
+export function strokeToKonva(stroke: RenderStroke | undefined, w = 0, h = 0): {
   stroke?: string
   strokeWidth?: number
   dash?: number[]
+  strokeLinearGradientStartPoint?: { x: number; y: number }
+  strokeLinearGradientEndPoint?: { x: number; y: number }
+  strokeLinearGradientColorStops?: Array<number | string>
 } {
   if (!stroke) return {}
+  const grad = stroke.gradient
+  const angle = ((grad?.angleDeg ?? 0) * Math.PI) / 180
+  const dx = Math.cos(angle)
+  const dy = Math.sin(angle)
+  const length = Math.abs(w * dx) + Math.abs(h * dy)
   return {
     stroke: normalizeColor(stroke.color),
     strokeWidth: stroke.widthPx,
+    ...(grad && length > 0 ? {
+      strokeLinearGradientStartPoint: { x: (w - dx * length) / 2, y: (h - dy * length) / 2 },
+      strokeLinearGradientEndPoint: { x: (w + dx * length) / 2, y: (h + dy * length) / 2 },
+      strokeLinearGradientColorStops: grad.stops.flatMap(s => [s.pos, normalizeColor(s.color)]),
+    } : {}),
     ...(stroke.dash ? { dash: stroke.dash } : {}),
   }
 }
@@ -359,7 +373,39 @@ export function layoutGlyphs(text: RenderTextLayout | undefined): GlyphDraw[] {
 
 /** Collect all glyph draws in a shape node (including the offset relative to the text box). */
 export function shapeGlyphs(node: ShapeRenderNode): GlyphDraw[] {
-  return layoutGlyphs(node.text)
+  const text = node.text
+  if (!text?.arch || text.lines.length !== 1) return layoutGlyphs(text)
+  const { down, angleDeg } = text.arch
+  const { l, t, r, b } = text.insets
+  const cx = (node.box.w - l - r) / 2
+  const cy = (node.box.h - t - b) / 2
+  // Upper arches advance clockwise from adj. Lower arches read left to right
+  // from the reflected angle, counterclockwise. Rotate each glyph on the tangent.
+  const direction = down ? -1 : 1
+  let angle = ((down ? 180 - angleDeg : angleDeg) * Math.PI) / 180
+  const labels: GlyphDraw[] = []
+  for (const run of text.lines[0]!.runs) {
+    const chars = graphemes(run.text)
+    if (!chars.length) continue
+    const draw = glyphToDraw(run)
+    const advance = run.widthPx / chars.length
+    const half = draw.fontSize / 2
+    const rx = Math.max(1, cx - half)
+    const ry = Math.max(1, cy - half)
+    for (const ch of chars) {
+      const step = direction * advance / Math.hypot(rx * Math.sin(angle), ry * Math.cos(angle))
+      const a = angle + step / 2
+      const turn = Math.atan2(direction * ry * Math.cos(a), -direction * rx * Math.sin(a))
+      labels.push({
+        ...draw, text: ch,
+        x: cx + rx * Math.cos(a) - advance / 2 * Math.cos(turn) + half * Math.sin(turn),
+        y: cy + ry * Math.sin(a) - advance / 2 * Math.sin(turn) - half * Math.cos(turn),
+        rotation: turn * 180 / Math.PI,
+      })
+      angle += step
+    }
+  }
+  return labels
 }
 
 /** Normalize a color for CSS (#RRGGBB / #RRGGBBAA → rgba). */

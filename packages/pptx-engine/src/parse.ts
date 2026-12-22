@@ -81,6 +81,8 @@ const parser = new XMLParser({
 const EMU_PER_PT = 12700
 
 export interface ParseContext {
+  /** Only children with an explicit a:grpFill use the enclosing group's paint. */
+  groupFill?: Fill
   theme?: Theme
   /** Placeholder color for resolving style ref templates (value substituted for schemeClr val="phClr") */
   phClr?: string
@@ -204,20 +206,8 @@ function parseShapeFragment(
   const node = doc[sp.name] ? (Array.isArray(doc[sp.name]) ? doc[sp.name][0] : doc[sp.name]) : null
   if (!node) return null
 
-  switch (sp.name) {
-    case 'p:sp':
-      return parseSpShape(node, anchor, ctx)
-    case 'p:pic':
-      return parsePicture(node, anchor, ctx)
-    case 'p:grpSp':
-      return parseGroup(node, anchor, ctx)
-    case 'p:graphicFrame':
-      return graphicFramePassthrough(node, anchor, ctx)
-    case 'p:cxnSp':
-      return parseConnector(node, anchor, ctx)
-    default:
-      return passthrough(anchor, 'unknown', node)
-  }
+  const el = parseElement(sp.name, node, anchor, ctx)
+  return el ?? passthrough(anchor, 'unknown', node)
 }
 
 // ── p:sp (text box / shape) ──────────────────────────────────────────
@@ -501,6 +491,7 @@ function parseGroup(
   rawXml?: string,
 ): GroupElement {
   const grpSpPr = node['p:grpSpPr'] ?? {}
+  const rev = intOr(grpSpPr['a:scene3d']?.['a:camera']?.['a:rot']?.['@_rev'], 0)
   const xfrm = grpSpPr['a:xfrm']
   const transform = parseXfrm(xfrm)
   const name = node['p:nvGrpSpPr']?.['p:cNvPr']?.['@_name']
@@ -523,6 +514,7 @@ function parseGroup(
   // if any child is dirty the whole group regenerates).
   const groupXml = rawXml || anchor.originalXml
   const slices = sliceGroupChildren(groupXml)
+  const childCtx = { ...ctx, groupFill: parseFill(grpSpPr, ctx) }
   const byTag: Record<string, GroupChildSlice[]> = {}
   for (const s of slices) (byTag[s.name] ??= []).push(s)
   const ordered: Array<{ el: SlideElement; start: number }> = []
@@ -532,7 +524,7 @@ function parseGroup(
     const list = Array.isArray(raw) ? raw : [raw]
     list.forEach((child, i) => {
       const slice = byTag[tag]?.[i]
-      const el = parseGroupChild(tag, child, ctx, slice?.xml)
+      const el = parseGroupChild(tag, child, childCtx, slice?.xml)
       if (el) ordered.push({ el, start: slice?.start ?? Number.MAX_SAFE_INTEGER })
     })
   }
@@ -543,6 +535,7 @@ function parseGroup(
   return {
     id: uid('grp'),
     type: 'group',
+    ...(rev ? { cameraRollDeg: -rev / 60000 } : {}),
     anchor,
     transform,
     name,
@@ -560,6 +553,19 @@ function parseGroupChild(
 ): SlideElement | null {
   // Child byte anchor: no independent byte roundtrip inside a group (whole group passes through), so use an empty anchor.
   const childAnchor: ByteAnchor = { spIndex: -1, originalXml: '', range: [0, 0] }
+  const el = parseElement(tag, child, childAnchor, ctx, rawXml)
+  const id = nonVisualProps(child)?.['@_id']
+  if (el && id != null) el.nvId = String(id)
+  return el
+}
+
+function parseElement(
+  tag: string,
+  child: any,
+  childAnchor: ByteAnchor,
+  ctx: ParseContext,
+  rawXml?: string,
+): SlideElement | null {
   let el: SlideElement | null
   switch (tag) {
     case 'p:sp':
@@ -580,16 +586,16 @@ function parseGroupChild(
     default:
       return null
   }
-  const nvId = groupChildNvId(child)
-  if (el && nvId != null) el.nvId = nvId
+  const nv = nonVisualProps(child)
+  if (el && /^(1|true)$/.test(nv?.['@_hidden'])) el.hidden = true
   return el
 }
 
-/** Child's <p:cNvPr id> (the nv*Pr container name varies by tag, so try each). */
-function groupChildNvId(child: any): string | undefined {
+/** The container for p:cNvPr varies by shape kind. */
+function nonVisualProps(child: any) {
   for (const key of ['p:nvSpPr', 'p:nvPicPr', 'p:nvGrpSpPr', 'p:nvGraphicFramePr', 'p:nvCxnSpPr']) {
-    const id = child?.[key]?.['p:cNvPr']?.['@_id']
-    if (id != null) return String(id)
+    const nv = child?.[key]?.['p:cNvPr']
+    if (nv) return nv
   }
   return undefined
 }
@@ -1008,6 +1014,7 @@ function parseXfrm(xfrm: any): Transform {
 function parseFill(spPr: any, ctx: ParseContext): Fill | undefined {
   if (!spPr) return undefined
   if ('a:noFill' in spPr) return { type: 'none' }
+  if ('a:grpFill' in spPr) return ctx.groupFill ?? { type: 'none' }
 
   const solid = spPr['a:solidFill']
   if (solid) {
@@ -1095,6 +1102,11 @@ function parseTextBody(txBody: any, ctx: ParseContext, phChain: TextStyleLevels[
   }
   const fontScale = nafAttr('@_fontScale')
   const lnSpcReduction = nafAttr('@_lnSpcReduction')
+  const warp = bodyPr['a:prstTxWarp']
+  const preset = warp?.['@_prst']
+  const arch = preset === 'textArchUp' || preset === 'textArchDown'
+    ? { down: preset === 'textArchDown', angleDeg: (parseAvLst(warp['a:avLst'])?.adj ?? 10800000) / 60000 }
+    : undefined
   const vertRaw = bodyPr['@_vert']
   const vert: TextBody['vert'] =
     vertRaw === 'eaVert' || vertRaw === 'vert' || vertRaw === 'vert270' || vertRaw === 'wordArtVert'
@@ -1103,6 +1115,8 @@ function parseTextBody(txBody: any, ctx: ParseContext, phChain: TextStyleLevels[
 
   return {
     paragraphs,
+    ...(arch ? { arch } : {}),
+    ...(/^(1|true)$/.test(bodyPr['@_spcFirstLastPara']) ? { spaceAtEdges: true } : {}),
     anchor: bodyPr['@_anchor'] ? anchorMap[bodyPr['@_anchor']] : undefined,
     insets: {
       l: intOr(bodyPr['@_lIns'], 91440),

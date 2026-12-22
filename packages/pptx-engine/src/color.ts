@@ -21,6 +21,10 @@ export function resolveColorNode(node: unknown, theme: Theme | undefined, phClr?
   } else if (n['a:schemeClr']) {
     mods = asXmlNode(n['a:schemeClr'])
     base = resolveSchemeColor(String(mods['@_val']), theme, phClr)
+  } else if (n['a:prstClr']) {
+    mods = asXmlNode(n['a:prstClr'])
+    if (mods['@_val'] === 'white') base = '#FFFFFF'
+    if (mods['@_val'] === 'black') base = '#000000'
   } else if (n['a:sysClr']) {
     mods = asXmlNode(n['a:sysClr'])
     base = '#' + String(mods['@_lastClr'] ?? '000000').toUpperCase()

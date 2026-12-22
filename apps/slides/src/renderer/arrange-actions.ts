@@ -210,9 +210,6 @@ export async function flipSelected(ctx: ActionCtx, axis: 'h' | 'v'): Promise<voi
 /**
  * Rotate each selected element by ±90° around its own visual center (PowerPoint
  * context-menu semantics), through the same transform-commit path as the rotate handle.
- * The model/render convention pivots rotation on the box origin (flip-adjusted corner),
- * so keeping the center fixed means moving the origin to its new orbit position — the
- * same compensation the Konva Transformer bakes into x/y during a handle rotation.
  * Connectors are skipped — their geometry is endpoint-based (no Transformer either).
  */
 export async function rotateSelected(ctx: ActionCtx, deltaDeg: number): Promise<void> {
@@ -230,22 +227,11 @@ export async function rotateSelected(ctx: ActionCtx, deltaDeg: number): Promise<
     if (isConnector) continue
     const b = node.box
     const deg = b.rotationDeg ?? 0
-    // Konva transform order is translate(origin) → rotate → scale(flip): the local center
-    // lands at origin + R(θ)·S·(w/2, h/2). Track where it goes under the old and new
-    // angles and shift the origin by the difference (the flip part of the origin cancels).
-    const vx = (b.flipH ? -1 : 1) * (b.w / 2)
-    const vy = (b.flipV ? -1 : 1) * (b.h / 2)
-    const orbit = (angleDeg: number) => {
-      const t = (angleDeg * Math.PI) / 180
-      return { x: vx * Math.cos(t) - vy * Math.sin(t), y: vx * Math.sin(t) + vy * Math.cos(t) }
-    }
-    const p0 = orbit(deg)
-    const p1 = orbit(deg + deltaDeg)
     items.push({
       sourceId: id,
       box: {
-        x: b.x + p0.x - p1.x,
-        y: b.y + p0.y - p1.y,
+        x: b.x,
+        y: b.y,
         w: b.w,
         h: b.h,
         rotationDeg: (((deg + deltaDeg) % 360) + 360) % 360,
