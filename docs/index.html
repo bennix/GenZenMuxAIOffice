@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="ZenOffice v0.6.111 — PPT 并行生成，逐页显示，修正标签文字居中。支持 Apple Silicon、Intel Mac、Windows 与 Linux。"
+      content="ZenOffice 支持 Apple 芯片 Mac、Intel Mac、Windows x64 与 Linux。了解 v0.6.112 的 PPT 逐页预览与排版改进，选择适合你的桌面版。"
     />
     <meta name="theme-color" content="#071417" />
     <link rel="icon" type="image/svg+xml" href="zenoffice-mark.svg" />
@@ -97,12 +97,11 @@
       }
 
       .hero {
-        min-height: 680px;
-        padding: 74px 0 58px;
+        padding: 64px 0;
         display: grid;
-        grid-template-columns: 1.25fr 0.75fr;
-        gap: 56px;
-        align-items: end;
+        grid-template-columns: 1fr 1fr;
+        gap: 42px;
+        align-items: center;
       }
 
       .eyebrow {
@@ -129,7 +128,7 @@
         font-family: 'Iowan Old Style', 'Songti SC', Georgia, serif;
         font-size: clamp(74px, 12vw, 164px);
         font-weight: 400;
-        line-height: 0.73;
+        line-height: 0.83;
         letter-spacing: -0.085em;
       }
 
@@ -146,10 +145,9 @@
 
       .hero-copy h2 {
         margin: 0 0 22px;
-        max-width: 460px;
-        font-size: clamp(27px, 3vw, 42px);
+        font-size: clamp(25px, 3vw, 42px);
         font-weight: 600;
-        line-height: 1.08;
+        line-height: 1.25;
         letter-spacing: -0.045em;
       }
 
@@ -164,8 +162,8 @@
         display: inline-flex;
         align-items: center;
         justify-content: space-between;
-        min-width: 290px;
-        padding: 17px 18px 17px 22px;
+        gap: 20px;
+        padding: 11px 15px;
         color: white;
         background: var(--ink);
         border: 1px solid var(--ink);
@@ -180,12 +178,8 @@
       .downloads {
         display: flex;
         flex-wrap: wrap;
-        gap: 12px;
-        margin-top: 4px;
-      }
-
-      .downloads .download {
-        margin-top: 0;
+        align-items: center;
+        gap: 20px;
       }
 
       .download:hover {
@@ -201,12 +195,6 @@
         color: var(--ink);
         background: var(--acid);
         border-radius: 50%;
-      }
-
-      .meta {
-        margin-top: 14px;
-        color: var(--muted);
-        font-size: 12px;
       }
 
       .manifesto {
@@ -771,7 +759,7 @@
       }
 
       .release-spotlight {
-        margin: 6px 0 8px;
+        margin: 6px 0 48px;
         padding: 36px 36px 32px;
         border: 1px solid var(--ink);
         background: rgba(255, 255, 255, 0.62);
@@ -783,7 +771,7 @@
         font-family: 'Iowan Old Style', 'Songti SC', Georgia, serif;
         font-size: clamp(36px, 4.6vw, 58px);
         font-weight: 400;
-        line-height: 0.98;
+        line-height: 1.2;
         letter-spacing: -0.05em;
       }
 
@@ -839,7 +827,7 @@
       }
 
       .platforms {
-        padding: 34px 0 72px;
+        padding: 24px 0 42px;
       }
 
       .platforms-head {
@@ -866,58 +854,96 @@
 
       .platform-grid {
         display: grid;
-        grid-template-columns: repeat(4, 1fr);
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 1px;
         border: 1px solid var(--ink);
+        background: var(--ink);
       }
 
       .platform-card {
-        min-height: 250px;
-        padding: 30px;
+        padding: clamp(18px, 2vw, 28px);
         display: flex;
         flex-direction: column;
-        align-items: flex-start;
-        border-right: 1px solid var(--ink);
-        background: rgba(255, 255, 255, 0.52);
+        background: #f9faf7;
       }
 
       .platform-card:last-child {
-        border-right: 0;
         color: white;
-        background: var(--blue);
+        background: #096655;
       }
 
       .platform-label {
-        margin-bottom: 38px;
-        font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
-        font-size: 12px;
-        letter-spacing: 0.12em;
+        margin-bottom: 24px;
+        font:
+          600 12px ui-monospace,
+          'SFMono-Regular',
+          Menlo,
+          monospace;
+        letter-spacing: 0.07em;
         text-transform: uppercase;
       }
 
       .platform-card h3 {
         margin: 0 0 10px;
-        font-size: clamp(27px, 3vw, 39px);
-        letter-spacing: -0.045em;
+        font-size: clamp(25px, 2.4vw, 32px);
+        line-height: 1.3;
+        letter-spacing: -0.04em;
       }
 
       .platform-card p {
-        margin: 0 0 24px;
+        margin: 0 0 22px;
         color: var(--muted);
-        line-height: 1.55;
+        font-size: 15px;
+        line-height: 1.65;
       }
 
       .platform-card:last-child p {
-        color: rgba(255, 255, 255, 0.78);
+        color: #f5faf8;
       }
 
-      .platform-card .download {
-        width: 100%;
+      .platform-card .download,
+      .linux-links {
         margin-top: auto;
+        min-height: 52px;
       }
 
-      .platform-card:last-child .download {
-        color: var(--ink);
+      .linux-links {
+        display: flex;
+        gap: 5px;
+      }
+
+      .linux-links a {
+        display: grid;
+        flex: auto;
+        place-items: center;
         background: var(--acid);
+        border-radius: 4px;
+        color: var(--ink);
+        font-size: 14px;
+        font-weight: 700;
+        text-decoration: none;
+      }
+
+      .linux-links a:hover {
+        background: white;
+      }
+
+      .platform-notes {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 12px;
+        margin-top: 18px;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.6;
+      }
+
+      .release-link,
+      .platform-notes a {
+        color: #096655;
+        font-weight: 600;
+        text-underline-offset: 4px;
       }
 
       .feature {
@@ -1421,6 +1447,12 @@
         font-size: 13px;
       }
 
+      @media (max-width: 1010px) {
+        .platform-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
       @media (max-width: 780px) {
         nav {
           height: auto;
@@ -1437,9 +1469,9 @@
         }
 
         .hero {
-          min-height: auto;
-          grid-template-columns: 1fr;
-          padding-top: 54px;
+          grid-template-columns: minmax(0, 1fr);
+          padding: 36px 0 20px;
+          gap: 34px;
         }
 
         h1 {
@@ -1509,19 +1541,14 @@
           grid-template-columns: repeat(2, 1fr);
         }
 
-        .platform-card {
-          min-height: 230px;
-          border-right: 0;
-          border-bottom: 1px solid var(--ink);
-        }
-
-        .platform-card:last-child {
-          border-bottom: 0;
+        .platform-label {
+          margin-bottom: 12px;
         }
 
         .platforms-head {
           align-items: flex-start;
           flex-direction: column;
+          gap: 6px;
         }
 
         .feature {
@@ -1650,168 +1677,117 @@
       <nav>
         <div class="wordmark"><img class="mark" src="zenoffice-mark.svg" alt="" /> ZenOffice</div>
         <div class="nav-actions">
-          <a class="nav-link" href="#whats-new">v0.6.111 PPT 生成加速</a>
+          <a class="nav-link" href="#whats-new">v0.6.112 PPT 更新</a>
           <a class="nav-link" href="#manual">用户手册 · Manual</a>
           <a class="nav-link" href="https://github.com/bennix/GenZenMuxAIOffice"
             >Source on GitHub ↗</a
           >
-          <a
-            class="nav-link nav-download"
-            href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.111/ZenOfficeSetup-0.6.111-x64.exe"
-            >Windows 下载 ↓</a
-          >
+          <a class="nav-link nav-download" href="#downloads">下载桌面版 ↓</a>
         </div>
       </nav>
 
       <main>
         <section class="hero">
           <div>
-            <div class="eyebrow">ZenMux native office suite</div>
+            <div class="eyebrow">ZenMux AI Office</div>
             <h1>Zen<span>Office</span></h1>
           </div>
           <div class="hero-copy">
-            <h2>让文档、表格与演示文稿，拥有同一个 AI 工作台。</h2>
+            <h2>用 AI 把文稿变成<br />可编辑的 PPT。</h2>
             <p>
-              一款独立的 macOS、Windows 与 Linux 办公应用。API Key 只保存在本机；文本生成与
-              PPT、Word 配图统一通过 ZenMux 调用。PDF 支持逐段保版翻译，保留公式和图表，内置
-              常用字库；译文超出原位置时保留原文并添加 Memo 批注，单段出错仍可继续处理。
+              导入 Word 或
+              Markdown，确认大纲后，边生成边查看幻灯片。文字、形状和图表可以直接修改，完成后保存为
+              PPTX。
             </p>
             <div class="downloads">
-              <a
-                class="download"
-                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.111/ZenOffice-0.6.111-arm64.dmg"
-              >
-                下载 macOS DMG <b>↓</b>
-              </a>
-              <a
-                class="download"
-                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.111/ZenOfficeSetup-0.6.111-x64.exe"
-              >
-                下载 Windows x64 <b>↓</b>
-              </a>
-              <a
-                class="download"
-                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.111/zenoffice-0.6.111.x86_64.rpm"
-              >
-                下载 Linux RPM <b>↓</b>
-              </a>
-              <a
-                class="download"
-                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.111/zenoffice_0.6.111_amd64.deb"
-              >
-                下载 Ubuntu DEB <b>↓</b>
-              </a>
-              <a
-                class="download"
-                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.111/ZenOffice-0.6.111.AppImage"
-              >
-                下载 Linux AppImage <b>↓</b>
-              </a>
+              <a class="download" href="#downloads">选择桌面版 <b aria-hidden="true">↓</b></a>
+              <a class="release-link" href="#whats-new">了解 v0.6.112 更新 ↘</a>
             </div>
-            <div class="meta">
-              macOS：Apple Silicon · Developer ID 签名并已完成 Apple 公证<br />Windows：Windows
-              10/11 x64 · 暂未 Authenticode 签名，SmartScreen 可能提示未知发布者<br />Ubuntu：22.04
-              / 24.04 x86_64 DEB<br />Linux：x86_64 RPM · Fedora / RHEL 兼容发行版与
-              openSUSE；另提供 AppImage
-            </div>
-          </div>
-        </section>
-
-        <section class="release-spotlight" id="whats-new" aria-label="PPT 生成加速">
-          <div class="section-kicker">v0.6.111 · PPT</div>
-          <h2>边生成，边查看每一页。</h2>
-          <p>桌面版可同时准备三页幻灯片。前一页写入文稿时，后续页面已经在生成，完成后按大纲顺序显示。</p>
-          <div class="release-steps">
-            <article><h3>随时停止</h3><p>查看已完成的页面，发现方向需要调整时可停止生成，保留已有内容。</p></article>
-            <article><h3>标签文字居中</h3><p>圆形编号、胶囊标签和圆角按钮中的单行文字垂直居中，导出 PPTX 后仍可编辑。</p></article>
-            <article><h3>iPad 同步加速</h3><p>同时准备两页配图，减少连续添加页面时重复压缩文稿的次数。</p><a href="https://bennix.github.io/ZenOfficeoiPad/">查看 iPad 版与安装指南</a></article>
           </div>
         </section>
 
         <section class="platforms" id="downloads" aria-label="平台下载">
           <div class="platforms-head">
-            <h2>选择你的平台。</h2>
-            <div class="release-version">LATEST · v0.6.111</div>
+            <h2>下载 ZenOffice</h2>
+            <div class="release-version">桌面版 · v0.6.112</div>
           </div>
           <div class="platform-grid">
             <article class="platform-card">
-              <span class="platform-label">iOS / iPadOS 17+</span>
-              <h3>iPad 横屏版</h3>
-              <p>在 iPad 上编辑文稿、表格和演示文稿。下载 IPA，查看横屏截图与爱思助手签名安装指南。</p>
-              <a class="download" href="https://bennix.github.io/ZenOfficeoiPad/">前往 iPad 下载页 <b>↗</b></a>
-            </article>
-            <article class="platform-card">
-              <span class="platform-label">macOS / Apple Silicon</span>
-              <h3>macOS DMG</h3>
-              <p>
-                适用于 Apple Silicon Mac。Developer ID 签名并已完成 Apple 公证，Gatekeeper
-                验证通过。
-              </p>
+              <span class="platform-label">macOS · ARM64</span>
+              <h3>Apple 芯片</h3>
+              <p>适用于搭载 M 系列芯片的 Mac，需 macOS 12 或更高版本。</p>
               <a
                 class="download"
-                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.111/ZenOffice-0.6.111-arm64.dmg"
-                >下载 macOS v0.6.111 <b>↓</b></a
+                aria-label="下载 Apple 芯片 Mac 版 DMG"
+                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.112/ZenOffice-0.6.112-arm64.dmg"
+                >下载 DMG <b aria-hidden="true">↓</b></a
               >
             </article>
             <article class="platform-card">
-              <span class="platform-label">macOS / Intel</span>
-              <h3>Intel Mac DMG</h3>
-              <p>适用于 Intel Mac，与 Apple Silicon 版使用相同版本的功能和文件格式。</p>
+              <span class="platform-label">macOS · x64</span>
+              <h3>Intel 芯片</h3>
+              <p>适用于搭载 Intel 处理器的 Mac，需 macOS 12 或更高版本。</p>
               <a
                 class="download"
-                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.111/ZenOffice-0.6.111.dmg"
-                >下载 Intel Mac v0.6.111 <b>↓</b></a
+                aria-label="下载 Intel Mac 版 DMG"
+                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.112/ZenOffice-0.6.112.dmg"
+                >下载 DMG <b aria-hidden="true">↓</b></a
               >
             </article>
             <article class="platform-card">
-              <span class="platform-label">Windows / x64</span>
-              <h3>Windows 安装程序</h3>
-              <p>
-                适用于 Windows 10/11 x64。暂未 Authenticode 签名，SmartScreen 可能提示“未知发布者”。
-              </p>
+              <span class="platform-label">Windows · x64</span>
+              <h3>Windows</h3>
+              <p>适用于 Windows 10 和 11。安装包未签名，系统可能提示“未知发布者”。</p>
               <a
                 class="download"
-                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.111/ZenOfficeSetup-0.6.111-x64.exe"
-                >下载 Windows v0.6.111 <b>↓</b></a
+                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.112/ZenOfficeSetup-0.6.112-x64.exe"
+                >下载 EXE <b aria-hidden="true">↓</b></a
               >
             </article>
             <article class="platform-card">
-              <span class="platform-label">Linux / x86_64 RPM</span>
-              <h3>Linux RPM</h3>
-              <p>
-                适用于 Fedora、RHEL、Rocky Linux、AlmaLinux 与 openSUSE。包含 Linux 原生 xlsx
-                数据引擎。
-              </p>
-              <a
-                class="download"
-                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.111/zenoffice-0.6.111.x86_64.rpm"
-                >下载 Linux RPM v0.6.111 <b>↓</b></a
-              >
+              <span class="platform-label">Linux · x86_64</span>
+              <h3>Linux</h3>
+              <p>Ubuntu 选 DEB，Fedora 或 RHEL 选 RPM。便携版需支持 FUSE。</p>
+              <div class="linux-links">
+                <a
+                  href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.112/zenoffice_0.6.112_amd64.deb"
+                  >DEB ↓</a
+                >
+                <a
+                  href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.112/zenoffice-0.6.112.x86_64.rpm"
+                  >RPM ↓</a
+                >
+                <a
+                  href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.112/ZenOffice-0.6.112.AppImage"
+                  >AppImage ↓</a
+                >
+              </div>
             </article>
-            <article class="platform-card">
-              <span class="platform-label">Ubuntu / amd64 DEB</span>
-              <h3>Ubuntu DEB</h3>
-              <p>
-                在 Ubuntu 22.04 LTS 原生构建，适用于 Ubuntu 22.04 与 24.04。包含 Linux 原生 xlsx
-                数据引擎，可通过 apt 安装依赖。
-              </p>
-              <a
-                class="download"
-                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.111/zenoffice_0.6.111_amd64.deb"
-                >下载 Ubuntu v0.6.111 <b>↓</b></a
-              >
+          </div>
+          <div class="platform-notes">
+            <span>两个 Mac 版本均已通过 Apple 公证。打开苹果菜单中的“关于本机”查看芯片型号。</span>
+            <a href="https://bennix.github.io/ZenOfficeoiPad/">iPad v0.6.113 下载与安装指南 ↗</a>
+          </div>
+        </section>
+
+        <section class="release-spotlight" id="whats-new" aria-label="PPT 排版与预览更新">
+          <div class="section-kicker">v0.6.112 · 演示文稿</div>
+          <h2>逐页看进度，随时检查排版。</h2>
+          <p>
+            生成演示文稿时，右侧画布会逐页显示草稿。发现内容需要调整，可以停止生成，保留已完成的页面。
+          </p>
+          <div class="release-steps">
+            <article>
+              <h3>沿用模板版式</h3>
+              <p>从本机的 Gorden 模板库选取版式，按原有位置填入内容。安装包不含模板素材。</p>
             </article>
-            <article class="platform-card">
-              <span class="platform-label">Linux / x86_64 Portable</span>
-              <h3>Linux AppImage</h3>
-              <p>
-                便携版本，适用于支持 FUSE 的 x86_64 Linux 发行版。包含与 DEB 相同的应用模块和字库。
-              </p>
-              <a
-                class="download"
-                href="https://github.com/bennix/GenZenMuxAIOffice/releases/download/v0.6.111/ZenOffice-0.6.111.AppImage"
-                >下载 AppImage v0.6.111 <b>↓</b></a
-              >
+            <article>
+              <h3>修正旋转和翻转</h3>
+              <p>修复组合图形旋转后文字反向、圆环标签错位等显示问题。</p>
+            </article>
+            <article>
+              <h3>长段落适配文本框</h3>
+              <p>在 Gorden 模板中，长段落会按文本框大小调整，减少文字溢出和遮挡。</p>
             </article>
           </div>
         </section>
@@ -2792,7 +2768,7 @@
                   <li>稳定版更新检查与版本提示</li>
                   <li>macOS 与 Windows 独立安装包</li>
                   <li>AI 网络状态和错误提示</li>
-                  <li>Apache-2.0 开源与 GitHub 分发</li>
+                  <li>源码许可与 GitHub 分发</li>
                 </ul>
               </div>
             </article>
@@ -3034,7 +3010,7 @@
           <article>
             <i>04</i>
             <h3>开放源代码</h3>
-            <p>Apache-2.0 开源，可在 GitHub 查看源代码、版本记录、安装包和更新说明。</p>
+            <p>可在 GitHub 查看源代码、许可说明、版本记录和安装包。</p>
           </article>
         </section>
 
@@ -3081,7 +3057,10 @@
           from genspark-ai/genoffice; AI adaptation and modifications by Zhiping Xu, College of
           Computer Science and Artificial Intelligence, Fudan University.</span
         >
-        <span>Apache-2.0 · Built for macOS, Windows &amp; Linux</span>
+        <span
+          ><a href="https://github.com/bennix/GenZenMuxAIOffice/blob/main/LICENSING.md">许可说明</a>
+          · macOS, Windows &amp; Linux</span
+        >
       </footer>
     </div>
   </body>
